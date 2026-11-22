@@ -1,0 +1,26 @@
+# Simulation artifacts
+*.out
+*.vvp
+*.vcd
+*.lxt2
+*.fst
+*.log
+
+# Quartus / FPGA synthesis artifacts
+db/
+incremental_db/
+output_files/
+greybox_tmp/
+*.rpt
+*.sof
+*.pof
+*.jdi
+*.smsg
+*.summary
+*.qws
+
+# Editor & OS files
+.vscode/
+.DS_Store
+Thumbs.db
+*.bak
