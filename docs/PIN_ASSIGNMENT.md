@@ -74,6 +74,30 @@
 
 ---
 
-## 5. 本專題邏輯訊號配置（待鎖定）
+## 5. 本專題邏輯訊號配置（已鎖定，對應 `rtl/main.qsf` 與頂層 `main`）
 
-> 待確認 `16x16 Matrix LED` 位元順序與按鈕來源後填寫最終對應，再產生 `constraints/board_pins.qsf`。
+### 5.1 VLA-USB 腳位預算總覽（Pin Budget）
+
+| 資源類型 | 上限 | 目前已分配（`main.qsf`） | 剩餘可用 | 狀態 |
+|---|---:|---:|---:|---|
+| 系統時脈 (`clk`) | 1 | 1 (`PIN_28`) | 0 | 剛好 |
+| VeriInstrument 虛擬輸入 (`input0`–`input53`) | 54 | 8 (`input0`–`input7`) | **46** | 極充裕 |
+| VeriInstrument 虛擬輸出 (`output0`–`output53`) | 54 | **44** (`output0`–`output43`) | **10** (`output44`–`output53`) | 充裕（注意下方說明） |
+| EP1C6Q240C8 總實體 I/O 腳位 | 185 | 77（含未綁定之 `LEDR`/`HEX0`/`HEX1` 共 24 支） | 108 | 充裕 |
+
+> [!WARNING]
+> **VeriInstrument 輸出腳位上限注意**：
+> - `M_C[15:0]` (16) + `M_R[15:0]` (16) + `Text LCD` (12) = **44 / 54 outputs**，僅剩 **10 支**虛擬輸出（`output44`–`output53`）。
+> - `main.v` 目前保留的除錯埠 `LEDR[9:0]` (10) + `HEX0[6:0]` (7) + `HEX1[6:0]` (7) = **24 支**，**無法全部綁進 VeriInstrument 虛擬輸出**（`44 + 24 = 68 > 54`）。若要在 VeriInstrument 同時觀測，最多只能再加綁其中 **10 支**（例如僅綁 `LEDR[9:0]`），或改接板載實體 LED `D0`–`D7`（`PIN_122`–`PIN_131`）。
+
+### 5.2 已鎖定腳位表（對齊 `rtl/main.qsf`）
+
+- **Clock**：`CLOCK_50` → `PIN_28`
+- **Inputs (`input0`–`input7`)**：
+  - `left`=`PIN_226`, `pause`=`PIN_225`, `restart`=`PIN_224`, `right`=`PIN_223`, `rst`=`PIN_222`, `start`=`PIN_219`, `up`=`PIN_218`, `down`=`PIN_217`
+- **16×16 Matrix LED (`output0`–`output31`)**：
+  - `M_C[15:0]` → `PIN_60, 59, 58, 57, 56, 55, 54, 53, 50, 49, 48, 47, 46, 45, 44, 43`
+  - `M_R[15:0]` → `PIN_42, 41, 23, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 8, 7`
+- **12-bit Text LCD (`output32`–`output43`)**：
+  - `lcd_db[7:0]` → `PIN_6, 5, 4, 61, 62, 63, 64, 65`
+  - `lcd_en`=`PIN_66`, `lcd_rs`=`PIN_67`, `lcd_rst`=`PIN_68`, `lcd_rw`=`PIN_73`

@@ -1,20 +1,20 @@
 `timescale 1ns/1ps
 // =============================================================================
-// Module: top_phase7_game_test
+// Module: main
 // Description:
 //   Phase 7 complete game FSM + VeriInstrument 12-bit LCD controller + full
-//   game logic integration top module for Web FPGA Simulator (Preset 1).
+//   game logic integration top module (Pure individual button inputs).
 //
-//   Controls:
+//   Controls (Pure Button Inputs):
 //     - CLOCK_50 : System clock
-//     - KEY[3]   : UP    (y - 1)
-//     - KEY[2]   : DOWN  (y + 1)
-//     - KEY[1]   : LEFT  (x - 1)
-//     - KEY[0]   : RIGHT (x + 1)
-//     - SW[0]    : Active-High Hardware Reset
-//     - SW[1]    : START / RESUME
-//     - SW[2]    : PAUSE / RESUME
-//     - SW[3]    : RESTART (from GAME_OVER or VICTORY back to TITLE)
+//     - up       : UP    (y - 1)
+//     - down     : DOWN  (y + 1)
+//     - left     : LEFT  (x - 1)
+//     - right    : RIGHT (x + 1)
+//     - rst      : Hardware Reset button
+//     - start    : START / RESUME button
+//     - pause    : PAUSE / RESUME button
+//     - restart  : RESTART button (from GAME_OVER or VICTORY back to TITLE)
 //
 //   Outputs:
 //     - MATRIX_ROW / MATRIX_COL : 16x16 LED Matrix (OFF in TITLE via display_en)
@@ -25,10 +25,10 @@
 //     - LEDR[2]     : out_of_energy
 //     - LEDR[1]     : at_exit
 //     - LEDR[0]     : display_en
-//     (Internal 12-bit LCD bus: lcd_db, lcd_rs, lcd_rw, lcd_en, lcd_rst)
+//     - lcd_db, lcd_rs, lcd_rw, lcd_en, lcd_rst : 12-bit LCD bus
 // Standard: Verilog-2001
 // =============================================================================
-module top_phase7_game_test #(
+module main #(
     parameter integer CLK_FREQ_HZ       = 100,
     parameter integer DEBOUNCE_TICKS    = 2,
     parameter integer BANNER_TICKS      = 12,
@@ -37,13 +37,24 @@ module top_phase7_game_test #(
     parameter [3:0]   INIT_Y            = 4'd1
 ) (
     input  wire        CLOCK_50,
-    input  wire [3:0]  KEY,
-    input  wire [9:0]  SW,
+    input  wire        up,
+    input  wire        down,
+    input  wire        left,
+    input  wire        right,
+    input  wire        rst,
+    input  wire        start,
+    input  wire        pause,
+    input  wire        restart,
     output wire [9:0]  LEDR,
     output wire [6:0]  HEX0,
     output wire [6:0]  HEX1,
-    output wire [15:0] MATRIX_ROW,
-    output wire [15:0] MATRIX_COL
+    output wire [15:0] M_R,
+    output wire [15:0] M_C,
+    output wire [7:0]  lcd_db,
+    output wire        lcd_rs,
+    output wire        lcd_rw,
+    output wire        lcd_en,
+    output wire        lcd_rst
 );
 
     wire        rst_sync_w;
@@ -100,17 +111,11 @@ module top_phase7_game_test #(
     wire [15:0] row_pixels_raw;
     wire [15:0] row_pixels;
 
-    wire [7:0]  lcd_db;
-    wire        lcd_rs;
-    wire        lcd_rw;
-    wire        lcd_en;
-    wire        lcd_rst;
-
     reset_sync #(
         .RST_ACTIVE_HIGH(1)
     ) u_reset_sync (
         .clk     (CLOCK_50),
-        .rst_in  (SW[0]),
+        .rst_in  (rst),
         .rst_out (rst_sync_w)
     );
 
@@ -136,13 +141,13 @@ module top_phase7_game_test #(
         .clk         (CLOCK_50),
         .rst         (rst_sync_w),
         .en_debounce (en_debounce),
-        .btn_up      (KEY[3]),
-        .btn_down    (KEY[2]),
-        .btn_left    (KEY[1]),
-        .btn_right   (KEY[0]),
-        .btn_start   (SW[1]),
-        .btn_pause   (SW[2]),
-        .btn_restart (SW[3]),
+        .btn_up      (up),
+        .btn_down    (down),
+        .btn_left    (left),
+        .btn_right   (right),
+        .btn_start   (start),
+        .btn_pause   (pause),
+        .btn_restart (restart),
         .move_valid  (move_valid),
         .move_dir    (move_dir),
         .cmd_start   (cmd_start),
@@ -283,15 +288,15 @@ module top_phase7_game_test #(
     led_matrix_driver #(
         .ROW_ACTIVE_HIGH (1),
         .COL_ACTIVE_HIGH (1),
-        .COL_MSB_LEFT    (0)
+        .COL_MSB_LEFT    (1)
     ) u_led_matrix_driver (
         .clk        (CLOCK_50),
         .rst        (rst_sync_w),
         .en_scan    (en_led_scan),
         .scan_row   (scan_row),
         .row_pixels (row_pixels),
-        .row_out    (MATRIX_ROW),
-        .col_out    (MATRIX_COL)
+        .row_out    (M_R),
+        .col_out    (M_C)
     );
 
     lcd_controller #(

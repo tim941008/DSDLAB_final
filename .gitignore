@@ -14,6 +14,10 @@ greybox_tmp/
 *.rpt
 *.sof
 *.pof
+*.rbf
+*.pin
+*.done
+*.dpf
 *.jdi
 *.smsg
 *.summary

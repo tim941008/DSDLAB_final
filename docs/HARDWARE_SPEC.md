@@ -15,7 +15,7 @@
 | 系統輸入時脈頻率 | **可調整**（於 VeriInstrument `Go [___] Hz` 設定；預設以 `1000 Hz` 參數化設計，可視需求調整 `CLK_FREQ_HZ`）（已確認） |
 | PC 虛擬 I/O 介面 | USB 2.0 連接 **SMIMS VeriInstrument**：提供 **54 inputs (`input0`..`input53`)** 與 **54 outputs (`output0`..`output53`)**（已確認） |
 | 板載周邊（備用） | 8 LEDs `D0..D7` (Low Active)、2 Push Buttons `BT0..BT1` (Low Active)、2 DIP Switches `SW0..SW1` (Low Active)、RS232、40-pin General I/O `J5` |
-| FPGA 開發工具 | **Altera Quartus II** + **SMIMS VeriInstrument**（確切版本 TBD） |
+| FPGA 開發工具 | **Altera Quartus II 9.0 (Build 132 SJ Web Edition)** + **SMIMS VeriInstrument**（已確認；頂層模組名稱固定為 `main`） |
 | 本機模擬工具 | Icarus Verilog (`iverilog`), `vvp`, `GTKWave`（位於 `C:\iverilog\`） |
 
 ---
@@ -27,7 +27,7 @@
 | 元件來源 | SMIMS VeriInstrument 內建 `16x16 Matrix LED` OUTPUT 元件（已確認於 Help 目錄存在） |
 | 解析度與顏色 | 16 × 16 單色紅色，僅 ON / OFF，無 RGB、無 PWM（已確認） |
 | 參考規格（簡報中 8×8 範例） | 直驅 Row / Column 掃描、High Active（`C7..C0` 左至右、`R0..R7` 上至下） |
-| `16x16 Matrix LED` 確切位寬、腳位順序與極性 | **TBD**（待確認 VeriInstrument Help 中 `16x16 Matrix LED` 頁面：預期為 32-bit `Row[15:0]` + `Col[15:0]`，需確認 High/Low Active 與 bit 對應順序） |
+| `16x16 Matrix LED` 確切位寬、腳位順序與極性 | **已確認（32-bit：`M_C[15:0]` + `M_R[15:0]`，High Active）**：`main.v` 採用 `ROW_ACTIVE_HIGH=1`, `COL_ACTIVE_HIGH=1`, `COL_MSB_LEFT=1` 對接 VeriInstrument `Matrix LED 16x16` |
 
 ---
 
