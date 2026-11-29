@@ -19,20 +19,20 @@
 
 ---
 
-## 3. 地圖規格
+## 3. 地圖規格（已升級：硬體即時隨機迷宮）
 
 - **地圖尺寸**：16×16（共 256 格）。
 - **座標系統**：`x` ∈ `[0, 15]`、`y` ∈ `[0, 15]`，一維索引公式：
   ```text
   index = y * 16 + x
   ```
-- **地圖類型**：單一大型固定迷宮（不採隨機生成）。
+- **地圖類型**：**硬體即時隨機生成迷宮（7×7 奇數格 DFS 回溯 + 隨機破牆迴路）**，每次開局由自由運行 16-bit LFSR（`x^16 + x^14 + x^13 + x^11 + 1`）依玩家按下 `START` 時刻作為天然種子即時生成，**數學保證 100% 全圖連通**。
 - **地圖元素**：
-  - 起點（Start）
-  - 牆壁（WALL = `1`）
-  - 可通行區域（PATH = `0`）
-  - 固定位置電池（第一版配置 2～3 顆，必須位於可通行格）
-  - 出口（Exit，必須位於可通行格）
+  - 外框牆壁：`x ∈ {0, 14, 15}` 與 `y ∈ {0, 14, 15}` 永遠維持 `WALL (1)`
+  - 起點（Start）：固定 `(1, 1)`（對應 7×7 房間 `(0, 0)`）
+  - 出口（Exit）：固定 `(13, 13)`（對應 7×7 房間 `(6, 6)`）
+  - 牆壁（WALL = `1`）與可通行區域（PATH = `0`），含 `BRAID_COUNT = 8` 次內部破牆迴路確保路線多樣性與能源可通關
+  - 3 顆隨機位置電池：採三象限無碰撞奇數格映射（右上 `Bat0`、中央 `Bat1`、左下 `Bat2`），保證絕不重疊、絕不卡牆、且與起點/出口互異
 
 ---
 
@@ -77,25 +77,28 @@
 
 ## 6. 遊戲狀態機與勝負條件
 
-### 6.1 遊戲狀態
+### 6.1 遊戲狀態（3-bit 編碼，共 7 狀態）
 
 | 狀態 | 編碼 | 說明 |
 |---|---|---|
-| `TITLE` | `3'd0` | 標題畫面，等待開始 |
+| `TITLE` | `3'd0` | 標題畫面，LED 矩陣全暗，等待開始 |
 | `PLAYING` | `3'd1` | 正常探索遊玩中 |
 | `PAUSE` | `3'd2` | 暫停，停止移動與能源變化 |
 | `GAME_OVER` | `3'd3` | 能源歸零，停止操作並等待重開 |
-| `VICTORY` | `3'd4` | 抵達出口，停止操作並等待重開 |
+| `VICTORY` | `3'd4` | 抵達出口 `(13, 13)`，停止操作並等待重開 |
+| `GENERATING` | `3'd5` | 即時硬體隨機生成迷宮中（約 107 clock / ~0.11 秒），LED 全暗 |
+| `PREVIEW` | `3'd6` | 開局電池位置預先提示（預設 2.0 秒，按 `START` 可提前略過），鎖定移動 |
 
 ### 6.2 狀態轉換
 
-- `TITLE` → `PLAYING`：按下 `START`
+- `TITLE` → `GENERATING`：按下 `START`（觸發 1-cycle `gen_start`）
+- `GENERATING` → `PREVIEW`：收到 `gen_done`（觸發 1-cycle `game_init`，初始化位置、能源、探索與電池狀態）
+- `PREVIEW` → `PLAYING`：`PREVIEW_TICKS`（預設 16 拍 = 2.0 秒）計時屆滿，或再次按下 `START` 提前略過
 - `PLAYING` → `PAUSE`：按下 `PAUSE`
-- `PAUSE` → `PLAYING`：按下 `RESUME`
-- `PLAYING` → `GAME_OVER`：能源歸零
-- `PLAYING` → `VICTORY`：玩家抵達出口
-- `GAME_OVER` → `TITLE`：按下 `RESTART`（重置探索、能源、電池與玩家位置）
-- `VICTORY` → `TITLE`：按下 `RESTART`（重置探索、能源、電池與玩家位置）
+- `PAUSE` → `PLAYING`：按下 `PAUSE` 或 `START`
+- `PLAYING` → `VICTORY`：玩家抵達出口 `(13, 13)`（優先權高於能源歸零）
+- `PLAYING` → `GAME_OVER`：能源歸零且未抵達出口
+- 任何狀態（含 `GAME_OVER` / `VICTORY`）→ `TITLE`：按下 `RST`（或內部 `cmd_restart`）
 
 ---
 
@@ -103,7 +106,12 @@
 
 硬體限制：16×16 單色紅色 LED，僅支援 `ON` / `OFF`（無 RGB、無 PWM 亮度控制）。所有動畫均由 Clock Enable / Counter 產生閃爍節奏區分物件。
 
-### 7.1 物件顯示與優先順序（由高至低，迷宮輪廓模式 / 方案 B）
+### 7.1 `PREVIEW` 狀態（開局電池預先提示）
+- 覆寫正常迷霧：所有迷宮牆壁、走道與出口皆保持 **`OFF`**（不劇透路徑）。
+- **玩家起點 `(1, 1)`**：維持恆亮（`1'b1`）作為空間錨點。
+- **3 顆隨機電池**：於黑暗中以 **4 Hz 快閃**（`blink_player`）顯示，離開 `PREVIEW` 進入 `PLAYING` 後未探索電池立即隱藏。
+
+### 7.2 `PLAYING` 正常模式物件顯示與優先順序（由高至低，迷宮輪廓模式 / 方案 B）
 
 | 優先順序 | 物件 / 狀態 | LED 顯示方式 | 備註 |
 |---:|---|---|---|
@@ -116,11 +124,13 @@
 
 ---
 
-## 8. 文字 LCD 顯示規劃（SMIMS VeriInstrument 2×16，已定稿）
+## 8. 文字 LCD 顯示規劃（SMIMS VeriInstrument 2×16，已定稿共 9 組畫面）
 
 | 顯示情境 | 第一行（16 字元） | 第二行（16 字元） | 備註 |
 |---|---|---|---|
 | Title | `THE LAST LIGHT  ` | `PRESS START     ` | 14 / 11 字元 |
+| Generating | `GENERATING MAZE ` | `PLEASE WAIT...  ` | 15 / 14 字元（迷宮生成中） |
+| Preview | `BATTERY PREVIEW ` | `MEMORIZE SPOTS! ` | 15 / 15 字元（開局 2 秒電池提示） |
 | Playing | `LEVEL: 01       ` | `ENERGY: XXX     ` | 三位數能源即時更新（`000`–`100`） |
 | Battery Found | `BATTERY FOUND!  ` | `ENERGY +20      ` | 取得電池後顯示 1.5 秒 |
 | Low Energy Warning | `WARNING!        ` | `LOW ENERGY      ` | `energy ≤ 15` 時與一般畫面每 2 秒交替 |

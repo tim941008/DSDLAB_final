@@ -79,11 +79,22 @@ module tb_exploration_memory;
     );
 
     map_manager u_map (
-        .query_x  (4'd0),
-        .query_y  (4'd0),
-        .is_wall  (),
-        .scan_row (scan_row),
-        .row_wall (row_wall)
+        .clk       (clk),
+        .rst       (rst),
+        .clear_all (1'b0),
+        .wr_en1    (1'b0),
+        .wr_x1     (4'd0),
+        .wr_y1     (4'd0),
+        .wr_val1   (1'b0),
+        .wr_en2    (1'b0),
+        .wr_x2     (4'd0),
+        .wr_y2     (4'd0),
+        .wr_val2   (1'b0),
+        .query_x   (4'd0),
+        .query_y   (4'd0),
+        .is_wall   (),
+        .scan_row  (scan_row),
+        .row_wall  (row_wall)
     );
 
     map_renderer u_renderer (
@@ -94,6 +105,7 @@ module tb_exploration_memory;
         .exit_row_mask (exit_mask),
         .player_x      (px),
         .player_y      (py),
+        .preview_mode  (1'b0),
         .blink_player  (1'b1),
         .blink_battery (1'b1),
         .blink_exit    (1'b1),

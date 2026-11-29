@@ -74,30 +74,53 @@
 
 ---
 
-## 5. 本專題邏輯訊號配置（已鎖定，對應 `rtl/main.qsf` 與頂層 `main`）
+## 5. 本專題邏輯訊號配置（已鎖定，100% 對齊 `rtl/main.qsf` 與頂層 `main`）
 
 ### 5.1 VLA-USB 腳位預算總覽（Pin Budget）
 
 | 資源類型 | 上限 | 目前已分配（`main.qsf`） | 剩餘可用 | 狀態 |
 |---|---:|---:|---:|---|
-| 系統時脈 (`clk`) | 1 | 1 (`PIN_28`) | 0 | 剛好 |
-| VeriInstrument 虛擬輸入 (`input0`–`input53`) | 54 | 8 (`input0`–`input7`) | **46** | 極充裕 |
-| VeriInstrument 虛擬輸出 (`output0`–`output53`) | 54 | **44** (`output0`–`output43`) | **10** (`output44`–`output53`) | 充裕（注意下方說明） |
-| EP1C6Q240C8 總實體 I/O 腳位 | 185 | 77（含未綁定之 `LEDR`/`HEX0`/`HEX1` 共 24 支） | 108 | 充裕 |
+| 系統時脈 (`clk`) | 1 | 1 (`PIN_28`) | 0 | ✅ 剛好 |
+| VeriInstrument 虛擬輸入 (`input0`–`input53`) | 54 | 7 (`input0, 1, 3`–`7`) | **47** | ✅ 極充裕 |
+| VeriInstrument 虛擬輸出 (`output0`–`output53`) | 54 | **44** (`output0`–`output43`) | **10** (`output44`–`output53`) | ✅ 充裕 |
+| 頂層 `main.v` 總 Port 數（零未綁定腳位） | 185 | **52**（1 clk + 7 inputs + 44 outputs） | 133 | ✅ 100% 綁定 |
 
-> [!WARNING]
-> **VeriInstrument 輸出腳位上限注意**：
-> - `M_C[15:0]` (16) + `M_R[15:0]` (16) + `Text LCD` (12) = **44 / 54 outputs**，僅剩 **10 支**虛擬輸出（`output44`–`output53`）。
-> - `main.v` 目前保留的除錯埠 `LEDR[9:0]` (10) + `HEX0[6:0]` (7) + `HEX1[6:0]` (7) = **24 支**，**無法全部綁進 VeriInstrument 虛擬輸出**（`44 + 24 = 68 > 54`）。若要在 VeriInstrument 同時觀測，最多只能再加綁其中 **10 支**（例如僅綁 `LEDR[9:0]`），或改接板載實體 LED `D0`–`D7`（`PIN_122`–`PIN_131`）。
+> [!NOTE]
+> 原本保留於 `main.v` 的未綁定除錯埠（`LEDR[9:0]`、`HEX1[6:0]`、`HEX0[6:0]`，共 24 bits）已全面移除，確保 Quartus II Fitter 不會自動配置未預期的實體腳位。能源與遊戲狀態統一由 12-bit Text LCD 顯示。
 
-### 5.2 已鎖定腳位表（對齊 `rtl/main.qsf`）
+### 5.2 已鎖定腳位表（對齊 `rtl/main.qsf`，所有匯流排皆為 LSB → MSB）
 
-- **Clock**：`CLOCK_50` → `PIN_28`
-- **Inputs (`input0`–`input7`)**：
-  - `left`=`PIN_226`, `pause`=`PIN_225`, `restart`=`PIN_224`, `right`=`PIN_223`, `rst`=`PIN_222`, `start`=`PIN_219`, `up`=`PIN_218`, `down`=`PIN_217`
-- **16×16 Matrix LED (`output0`–`output31`)**：
-  - `M_C[15:0]` → `PIN_60, 59, 58, 57, 56, 55, 54, 53, 50, 49, 48, 47, 46, 45, 44, 43`
-  - `M_R[15:0]` → `PIN_42, 41, 23, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 8, 7`
-- **12-bit Text LCD (`output32`–`output43`)**：
-  - `lcd_db[7:0]` → `PIN_6, 5, 4, 61, 62, 63, 64, 65`
-  - `lcd_en`=`PIN_66`, `lcd_rs`=`PIN_67`, `lcd_rst`=`PIN_68`, `lcd_rw`=`PIN_73`
+- **Clock**：`CLOCK_50` → `PIN_28`（`CLK_FREQ_HZ = 1000`）
+- **Inputs (`input0, 1, 3`–`7`，Active-High；`input2` 保留未使用)**：
+  - `input0`=`PIN_226` (`left`)、`input1`=`PIN_225` (`pause`)、`input3`=`PIN_223` (`right`)
+  - `input4`=`PIN_222` (`rst`)、`input5`=`PIN_219` (`start`)、`input6`=`PIN_218` (`up`)、`input7`=`PIN_217` (`down`)
+- **16×16 Matrix LED (`output0`–`output31`，High Active)**：
+  - `M_C[0..15]` (`output0`–`output15`) → `PIN_60, 59, 58, 57, 56, 55, 54, 53, 50, 49, 48, 47, 46, 45, 44, 43`
+    - 對應 `led_matrix_driver`（`COL_MSB_LEFT=1`）：`M_C[15]` 為最左欄（`x=0`），`M_C[0]` 為最右欄（`x=15`）；對齊 VeriInstrument `Matrix LED 16x16` `COMPBITPOS 0..15`。
+  - `M_R[0..15]` (`output16`–`output31`) → `PIN_42, 41, 23, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 8, 7`
+    - 對應 `led_matrix_driver`：`M_R[0]` 為最上列（`y=0`），`M_R[15]` 為最下列（`y=15`）；對齊 VeriInstrument `Matrix LED 16x16` `COMPBITPOS 16..31`。
+- **12-bit Text LCD (`output32`–`output43`，嚴格對齊 VeriInstrument Pin 1~12)**：
+  - Pin 1–8：`lcd_db[0..7]` (`output32`–`output39`，**LSB → MSB**) → `PIN_6, 5, 4, 61, 62, 63, 64, 65`
+  - Pin 9：`lcd_rs` (`output40`) → `PIN_66`
+  - Pin 10：`lcd_rw` (`output41`) → `PIN_67`
+  - Pin 11：`lcd_en` (`output42`) → `PIN_68`
+  - Pin 12：`lcd_rst` (`output43`) → `PIN_73`
+
+---
+
+## 6. VeriInstrument 元件設定對照表
+
+在 SMIMS VeriInstrument 匯入 `rtl/main.qsf` 後，請依照下表配置元件與時脈：
+
+| VeriInstrument 元件名稱 | 方向 | Bit Width | 對應頂層訊號 | VLA-USB 通道範圍 | 說明 / 備註 |
+|---|---|---:|---|---|---|
+| **Clock (`Go [___] Hz`)** | Clock | 1 | `CLOCK_50` | `clk` (`PIN_28`) | 請設定為 **`Go 1000 Hz`**（對齊 `CLK_FREQ_HZ = 1000`） |
+| **Push Button** (×7) | INPUT | 1 × 7 | `left` | `input0` (`PIN_226`) | 向左移動（Active-High） |
+| | INPUT | | `pause` | `input1` (`PIN_225`) | 暫停 / 繼續（Active-High） |
+| | INPUT | | `right` | `input3` (`PIN_223`) | 向右移動（Active-High） |
+| | INPUT | | `rst` | `input4` (`PIN_222`) | 硬體重置 / 重新開始（任何狀態皆回 `TITLE`） |
+| | INPUT | | `start` | `input5` (`PIN_219`) | 開始 / 繼續（Active-High） |
+| | INPUT | | `up` | `input6` (`PIN_218`) | 向上移動（Active-High） |
+| | INPUT | | `down` | `input7` (`PIN_217`) | 向下移動（Active-High） |
+| **Matrix LED 16x16** | OUTPUT | 32 | `M_C[0..15]`, `M_R[0..15]` | `output0`–`output31` | `output0..15` 接 `M_C[0..15]`（Col），`output16..31` 接 `M_R[0..15]`（Row） |
+| **Text LCD display** | OUTPUT | 12 | `lcd_db[0..7]`, `lcd_rs`, `lcd_rw`, `lcd_en`, `lcd_rst` | `output32`–`output43` | Pin 1–8=`lcd_db[0..7]`、Pin 9=`lcd_rs`、Pin 10=`lcd_rw`、Pin 11=`lcd_en`、Pin 12=`lcd_rst` |

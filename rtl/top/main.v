@@ -11,28 +11,21 @@
 //     - down     : DOWN  (y + 1)
 //     - left     : LEFT  (x - 1)
 //     - right    : RIGHT (x + 1)
-//     - rst      : Hardware Reset button
+//     - rst      : Hardware Reset button (returns to TITLE from any state)
 //     - start    : START / RESUME button
 //     - pause    : PAUSE / RESUME button
-//     - restart  : RESTART button (from GAME_OVER or VICTORY back to TITLE)
 //
-//   Outputs:
-//     - MATRIX_ROW / MATRIX_COL : 16x16 LED Matrix (OFF in TITLE via display_en)
-//     - HEX1 / HEX0 : Decimal tens / ones of `energy` (00..99)
-//     - LEDR[9:7]   : game_state[2:0] (0:TITLE,1:PLAYING,2:PAUSE,3:OVER,4:WIN)
-//     - LEDR[6:4]   : battery_collected[2:0]
-//     - LEDR[3]     : low_energy
-//     - LEDR[2]     : out_of_energy
-//     - LEDR[1]     : at_exit
-//     - LEDR[0]     : display_en
-//     - lcd_db, lcd_rs, lcd_rw, lcd_en, lcd_rst : 12-bit LCD bus
+//   Outputs (44 bits total, 100% mapped to VeriInstrument output0..output43):
+//     - M_C[15:0] / M_R[15:0] : 16x16 LED Matrix (OFF in TITLE via display_en)
+//     - lcd_db[7:0], lcd_rs, lcd_rw, lcd_en, lcd_rst : 12-bit Text LCD bus
 // Standard: Verilog-2001
 // =============================================================================
 module main #(
-    parameter integer CLK_FREQ_HZ       = 100,
+    parameter integer CLK_FREQ_HZ       = 1000,
     parameter integer DEBOUNCE_TICKS    = 2,
     parameter integer BANNER_TICKS      = 12,
     parameter integer WARN_TOGGLE_TICKS = 16,
+    parameter integer PREVIEW_TICKS     = 16,
     parameter [3:0]   INIT_X            = 4'd1,
     parameter [3:0]   INIT_Y            = 4'd1
 ) (
@@ -44,10 +37,6 @@ module main #(
     input  wire        rst,
     input  wire        start,
     input  wire        pause,
-    input  wire        restart,
-    output wire [9:0]  LEDR,
-    output wire [6:0]  HEX0,
-    output wire [6:0]  HEX1,
     output wire [15:0] M_R,
     output wire [15:0] M_C,
     output wire [7:0]  lcd_db,
@@ -71,13 +60,32 @@ module main #(
     wire [6:0]  btn_levels;
 
     wire [2:0]  game_state;
+    wire        gen_start;
+    wire        gen_done;
     wire        game_init;
+    wire        preview_mode;
     wire        is_playing;
     wire        move_allow;
     wire        explore_en;
     wire        item_en;
     wire        energy_en;
     wire        display_en;
+
+    wire        maze_clear_all;
+    wire        maze_wr_en1;
+    wire [3:0]  maze_wr_x1;
+    wire [3:0]  maze_wr_y1;
+    wire        maze_wr_val1;
+    wire        maze_wr_en2;
+    wire [3:0]  maze_wr_x2;
+    wire [3:0]  maze_wr_y2;
+    wire        maze_wr_val2;
+    wire [3:0]  bat0_x;
+    wire [3:0]  bat0_y;
+    wire [3:0]  bat1_x;
+    wire [3:0]  bat1_y;
+    wire [3:0]  bat2_x;
+    wire [3:0]  bat2_y;
 
     wire [3:0]  player_x;
     wire [3:0]  player_y;
@@ -147,7 +155,7 @@ module main #(
         .btn_right   (right),
         .btn_start   (start),
         .btn_pause   (pause),
-        .btn_restart (restart),
+        .btn_restart (1'b0),
         .move_valid  (move_valid),
         .move_dir    (move_dir),
         .cmd_start   (cmd_start),
@@ -156,16 +164,22 @@ module main #(
         .btn_levels  (btn_levels)
     );
 
-    game_fsm u_game_fsm (
+    game_fsm #(
+        .PREVIEW_TICKS (PREVIEW_TICKS)
+    ) u_game_fsm (
         .clk           (CLOCK_50),
         .rst           (rst_sync_w),
+        .ce_anim       (en_anim),
         .cmd_start     (cmd_start),
         .cmd_pause     (cmd_pause),
         .cmd_restart   (cmd_restart),
+        .gen_done      (gen_done),
         .at_exit       (at_exit),
         .out_of_energy (out_of_energy),
         .game_state    (game_state),
+        .gen_start     (gen_start),
         .game_init     (game_init),
+        .preview_mode  (preview_mode),
         .is_playing    (is_playing),
         .move_allow    (move_allow),
         .explore_en    (explore_en),
@@ -174,12 +188,45 @@ module main #(
         .display_en    (display_en)
     );
 
+    maze_generator u_maze_generator (
+        .clk            (CLOCK_50),
+        .rst            (rst_sync_w),
+        .gen_start      (gen_start),
+        .gen_done       (gen_done),
+        .maze_clear_all (maze_clear_all),
+        .maze_wr_en1    (maze_wr_en1),
+        .maze_wr_x1     (maze_wr_x1),
+        .maze_wr_y1     (maze_wr_y1),
+        .maze_wr_val1   (maze_wr_val1),
+        .maze_wr_en2    (maze_wr_en2),
+        .maze_wr_x2     (maze_wr_x2),
+        .maze_wr_y2     (maze_wr_y2),
+        .maze_wr_val2   (maze_wr_val2),
+        .bat0_x         (bat0_x),
+        .bat0_y         (bat0_y),
+        .bat1_x         (bat1_x),
+        .bat1_y         (bat1_y),
+        .bat2_x         (bat2_x),
+        .bat2_y         (bat2_y)
+    );
+
     map_manager u_map_manager (
-        .query_x  (cand_x),
-        .query_y  (cand_y),
-        .is_wall  (target_is_wall),
-        .scan_row (scan_row),
-        .row_wall (row_wall)
+        .clk       (CLOCK_50),
+        .rst       (rst_sync_w),
+        .clear_all (maze_clear_all),
+        .wr_en1    (maze_wr_en1),
+        .wr_x1     (maze_wr_x1),
+        .wr_y1     (maze_wr_y1),
+        .wr_val1   (maze_wr_val1),
+        .wr_en2    (maze_wr_en2),
+        .wr_x2     (maze_wr_x2),
+        .wr_y2     (maze_wr_y2),
+        .wr_val2   (maze_wr_val2),
+        .query_x   (cand_x),
+        .query_y   (cand_y),
+        .is_wall   (target_is_wall),
+        .scan_row  (scan_row),
+        .row_wall  (row_wall)
     );
 
     collision_detector u_collision_detector (
@@ -236,6 +283,12 @@ module main #(
         .next_y               (next_y),
         .player_x             (player_x),
         .player_y             (player_y),
+        .bat0_x               (bat0_x),
+        .bat0_y               (bat0_y),
+        .bat1_x               (bat1_x),
+        .bat1_y               (bat1_y),
+        .bat2_x               (bat2_x),
+        .bat2_y               (bat2_y),
         .scan_row             (scan_row),
         .battery_collected    (battery_collected),
         .battery_pickup_now   (battery_pickup_now),
@@ -276,13 +329,14 @@ module main #(
         .exit_row_mask (exit_row_mask),
         .player_x      (player_x),
         .player_y      (player_y),
+        .preview_mode  (preview_mode),
         .blink_player  (blink_player),
         .blink_battery (blink_battery),
         .blink_exit    (blink_exit),
         .row_pixels    (row_pixels_raw)
     );
 
-    // Gate LED Matrix completely OFF during TITLE state
+    // Gate LED Matrix completely OFF during TITLE and GENERATING states
     assign row_pixels = display_en ? row_pixels_raw : 16'h0000;
 
     led_matrix_driver #(
@@ -317,78 +371,5 @@ module main #(
         .lcd_en               (lcd_en),
         .lcd_rst              (lcd_rst)
     );
-
-    // Decimal BCD display of energy (00..99) on HEX1/HEX0
-    reg [3:0] bcd_tens;
-    reg [3:0] bcd_ones;
-    reg [6:0] rem_val;
-
-    always @(*) begin
-        if (energy >= 7'd100) begin
-            bcd_tens = 4'd0;
-            rem_val  = energy - 7'd100;
-        end else if (energy >= 7'd90) begin
-            bcd_tens = 4'd9;
-            rem_val  = energy - 7'd90;
-        end else if (energy >= 7'd80) begin
-            bcd_tens = 4'd8;
-            rem_val  = energy - 7'd80;
-        end else if (energy >= 7'd70) begin
-            bcd_tens = 4'd7;
-            rem_val  = energy - 7'd70;
-        end else if (energy >= 7'd60) begin
-            bcd_tens = 4'd6;
-            rem_val  = energy - 7'd60;
-        end else if (energy >= 7'd50) begin
-            bcd_tens = 4'd5;
-            rem_val  = energy - 7'd50;
-        end else if (energy >= 7'd40) begin
-            bcd_tens = 4'd4;
-            rem_val  = energy - 7'd40;
-        end else if (energy >= 7'd30) begin
-            bcd_tens = 4'd3;
-            rem_val  = energy - 7'd30;
-        end else if (energy >= 7'd20) begin
-            bcd_tens = 4'd2;
-            rem_val  = energy - 7'd20;
-        end else if (energy >= 7'd10) begin
-            bcd_tens = 4'd1;
-            rem_val  = energy - 7'd10;
-        end else begin
-            bcd_tens = 4'd0;
-            rem_val  = energy;
-        end
-        bcd_ones = rem_val[3:0];
-    end
-
-    function [6:0] dec7seg;
-        input [3:0] val;
-        begin
-            case (val)
-                4'd0: dec7seg = 7'b100_0000;
-                4'd1: dec7seg = 7'b111_1001;
-                4'd2: dec7seg = 7'b010_0100;
-                4'd3: dec7seg = 7'b011_0000;
-                4'd4: dec7seg = 7'b001_1001;
-                4'd5: dec7seg = 7'b001_0010;
-                4'd6: dec7seg = 7'b000_0010;
-                4'd7: dec7seg = 7'b111_1000;
-                4'd8: dec7seg = 7'b000_0000;
-                4'd9: dec7seg = 7'b001_0000;
-                default: dec7seg = 7'b111_1111;
-            endcase
-        end
-    endfunction
-
-    assign HEX1 = dec7seg(bcd_tens);
-    assign HEX0 = dec7seg(bcd_ones);
-    assign LEDR = {
-        game_state,
-        battery_collected,
-        low_energy,
-        out_of_energy,
-        at_exit,
-        display_en
-    };
 
 endmodule

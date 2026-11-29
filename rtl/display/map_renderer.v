@@ -4,10 +4,13 @@
 // Description:
 //   Row-based 16-pixel renderer for the 16x16 monochrome red LED matrix.
 //   Bit order for all 16-bit row buses: bit[15] = x=0 (leftmost) .. bit[0] = x=15.
-//   NOTE: Pair with led_matrix_driver #( .COL_MSB_LEFT(0) ) so row_pixels[15]
-//   directly drives col_out[15] (leftmost column on the 16x16 panel).
 //
-//   Per-cell display priority (highest to lowest):
+//   PREVIEW mode (`preview_mode == 1`, overrides normal fog-of-war):
+//     - Player start cell (player_x, player_y) : solid ON (1'b1) spatial anchor
+//     - Battery cells (bat_row_mask[bit])      : 4 Hz fast blink (blink_player)
+//     - All walls, paths, and exit             : strictly OFF (1'b0)
+//
+//   Normal mode (`preview_mode == 0`) per-cell display priority (highest to lowest):
 //     1. Unexplored (explored_row[bit] == 0) : 1'b0 (OFF)
 //     2. Player cell                         : blink_player
 //     3. Battery cell (bat_row_mask[bit])    : blink_battery
@@ -28,6 +31,7 @@ module map_renderer #(
     input  wire [15:0] exit_row_mask,
     input  wire [3:0]  player_x,
     input  wire [3:0]  player_y,
+    input  wire        preview_mode,
     input  wire        blink_player,
     input  wire        blink_battery,
     input  wire        blink_exit,
@@ -41,7 +45,18 @@ module map_renderer #(
         row_pixels = 16'h0000;
         for (x = 0; x < 16; x = x + 1) begin
             bit_idx = 15 - x;
-            if (!explored_row[bit_idx]) begin
+            if (preview_mode) begin
+                if (scan_row == player_y && x[3:0] == player_x) begin
+                    // Spatial anchor at Start: solid ON
+                    row_pixels[bit_idx] = 1'b1;
+                end else if (bat_row_mask[bit_idx]) begin
+                    // 3 random batteries: 4 Hz fast blink for clear visibility
+                    row_pixels[bit_idx] = blink_player;
+                end else begin
+                    // Walls, paths, and exit stay OFF (no maze spoiler)
+                    row_pixels[bit_idx] = 1'b0;
+                end
+            end else if (!explored_row[bit_idx]) begin
                 // Priority 1: Unexplored area is strictly OFF
                 row_pixels[bit_idx] = 1'b0;
             end else if (scan_row == player_y && x[3:0] == player_x) begin

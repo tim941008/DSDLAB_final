@@ -52,27 +52,35 @@
 > - `UP (2'b00)` → `y - 1`；`DOWN (2'b01)` → `y + 1`；`LEFT (2'b10)` → `x - 1`；`RIGHT (2'b11)` → `x + 1`。
 > - 顯示對應：`scan_row = y`（`Row[0]`=最上列、`Row[15]`=最下列），`row_pixels[x]`（`COL_MSB_LEFT=1` 時 `x=0` 對應 `Col[15]` 最左欄、`x=15` 對應 `Col[0]` 最右欄）。
 
-### 3.1 `game_fsm.v`（Phase 7 規格已鎖定）
-- **責任**：統一管理遊戲 5 狀態，為 `game_state` 唯一寫入者。
-- **狀態編碼**：`TITLE=3'd0`, `PLAYING=3'd1`, `PAUSE=3'd2`, `GAME_OVER=3'd3`, `VICTORY=3'd4`。
+### 3.1 `game_fsm.v`（7 狀態規格已鎖定：含隨機迷宮生成與電池預先提示）
+- **責任**：統一管理遊戲 7 狀態，為 `game_state` 唯一寫入者。
+- **參數**：`PREVIEW_TICKS = 16`（於 8 Hz `ce_anim` 下為 2.0 秒，可參數化加速模擬）。
+- **狀態編碼（3-bit）**：`TITLE=3'd0`, `PLAYING=3'd1`, `PAUSE=3'd2`, `GAME_OVER=3'd3`, `VICTORY=3'd4`, `GENERATING=3'd5`, `PREVIEW=3'd6`。
 - **狀態轉換與優先權**：
-  - `TITLE → PLAYING`：`cmd_start`（同步產生 1-cycle `game_init`）
+  - `TITLE → GENERATING`：`cmd_start`（同步產生 1-cycle `gen_start`）
+  - `GENERATING → PREVIEW`：`gen_done`（同步產生 1-cycle `game_init`，初始化玩家、能源、探索與電池）
+  - `PREVIEW → PLAYING`：`cmd_start` 提前略過，或 `ce_anim` 計數滿 `PREVIEW_TICKS`
   - `PLAYING → PAUSE`：`cmd_pause`；`PAUSE → PLAYING`：`cmd_pause || cmd_start`
   - `PLAYING → VICTORY`：`at_exit`（**優先權高於 `out_of_energy`**）
   - `PLAYING → GAME_OVER`：`!at_exit && out_of_energy`
   - `GAME_OVER / VICTORY → TITLE`：`cmd_restart`（同步產生 1-cycle `game_init`）
-- **控制輸出**：`is_playing`, `move_allow = is_playing && !out_of_energy && !at_exit`, `explore_en = is_playing`, `item_en = is_playing`, `energy_en = is_playing`, `display_en = (game_state != TITLE)`。
+- **控制輸出**：`gen_start`, `game_init`, `preview_mode = (game_state == PREVIEW)`, `is_playing`, `move_allow = is_playing && !out_of_energy && !at_exit`, `explore_en = is_playing`, `item_en = is_playing`, `energy_en = is_playing`, `display_en = (game_state != TITLE) && (game_state != GENERATING)`。
 
-### 3.2 `map_manager.v`（Phase 4 固定迷宮規格已鎖定）
-- **責任**：儲存固定 16×16 迷宮純組合邏輯 ROM（`0 = PATH`, `1 = WALL`），提供雙埠查詢介面，全部訊號寬度 ≤ 16-bit（符合 Verilator WASM ≤ 64-bit 限制）。
-- **位元順序（禁止水平鏡像）**：每列 16-bit 採視覺由左至右對應 `bit[15]`（`x=0`）至 `bit[0]`（`x=15`）。
-- **雙埠查詢介面**：
-  - 單點查詢埠（接 `collision_detector`）：輸入 `(query_x[3:0], query_y[3:0])` → 輸出 `is_wall = row_bits[4'd15 - query_x]`。
-  - 列查詢埠（接 `map_renderer`）：輸入 `scan_row[3:0]` → 輸出 `row_wall[15:0]`（`bit[15]` 為 `x=0`）。
-- **固定迷宮關鍵座標（皆已驗證為 `PATH = 0` 且彼此連通）**：
-  - 起點（Start）：`(1, 1)`（右側 `(2,1)` 與下方 `(1,2)` 皆可通行；上方 `(1,0)` 與左側 `(0,1)` 為外牆）
-  - 預留電池（Phase 6 實作）：Battery 0 = `(14, 1)`、Battery 1 = `(7, 9)`、Battery 2 = `(1, 13)`
-  - 預留出口（Phase 6/7 實作）：Exit = `(14, 14)`
+### 3.2 `maze_generator.v`（硬體即時隨機迷宮生成器）
+- **責任**：於開局按下 `START` 後，在硬體內即時生成保證 100% 連通之 16×16 隨機迷宮與 3 顆無碰撞隨機電池座標。
+- **核心架構**：
+  - **自由運行 16-bit LFSR**：`x^16 + x^14 + x^13 + x^11 + 1`（初值 `LFSR_SEED = 16'hACE1`），每個 `clk` 不間斷運作，以按下 `START` 的隨機時刻作種子。
+  - **7×7 奇數格迭代 DFS 回溯**：房間網格 `cx, cy ∈ 0..6` 映射至 `mx = {cx, 1'b1}`, `my = {cy, 1'b1}`（`1,3,5,7,9,11,13`），外框 `x/y ∈ {0,14,15}` 永久維持 `WALL (1)`，起點 `(1,1)` 與出口 `(13,13)` 必然位於生成樹內。
+  - **隨機破牆迴路（`GEN_BRAID`）**：執行 `BRAID_COUNT = 8` 拍，以無除法折疊映射隨機挖開內部相鄰奇數格間的偶數隔牆。
+  - **三象限無碰撞電池映射**：於 `GEN_CLEAR` 單拍鎖存 `bat0_x/y`（右上 `x∈{7,9,11,13}, y∈{1,3}`）、`bat1_x/y`（中央 `x∈{5,7,9,11}, y∈{5,7}`）、`bat2_x/y`（左下 `x∈{1,3,5,7}, y∈{9,11}`），保證彼此及起點/出口兩兩互異。
+- **執行週期**：`1 (CLEAR) + 97 (DFS) + 8 (BRAID) + 1 (DONE) = 107` 個 clock（1000 Hz 下約 0.11 秒），結束發出 1-cycle `gen_done`。
+
+### 3.3 `map_manager.v`（可寫入 16×16 迷宮陣列）
+- **責任**：維護 `reg [15:0] maze_ram [0:15]`（`0 = PATH`, `1 = WALL`，`bit[15]` = `x=0` 至 `bit[0]` = `x=15`，符合 Verilator WASM ≤ 64-bit 限制）。
+- **寫入介面（接 `maze_generator`）**：支援同步 `clear_all`（全圖清為 `16'hFFFF`，可同拍透過 `wr_en1` 挖開 `(1,1)`）及雙寫入埠 `wr_en1 (wr_x1, wr_y1, wr_val1)`、`wr_en2 (wr_x2, wr_y2, wr_val2)`（單拍同時挖開隔牆與目標格，同列寫入無覆蓋風險）。
+- **雙埠組合查詢介面**：
+  - 單點查詢埠（接 `collision_detector`）：輸入 `(query_x[3:0], query_y[3:0])` → 輸出 `is_wall = maze_ram[query_y][4'd15 - query_x]`。
+  - 列查詢埠（接 `map_renderer`）：輸入 `scan_row[3:0]` → 輸出 `row_wall[15:0]`。
 
 ### 3.3 `collision_detector.v`
 - **責任**：純組合邏輯。依據目前 `(player_x, player_y)` 與 `move_dir` 計算目標座標 `(next_x, next_y)`，檢查邊界與牆壁。
@@ -98,11 +106,11 @@
   - 嚴格邊界裁切（`x > 0` 才含 `x-1`、`x < 15` 才含 `x+1`、`y > 0` 才更新 `y-1`、`y < 15` 才更新 `y+1`），四角落僅點亮 2×2 = 4 格，嚴禁溢位或跨列洩漏。
   - 純組合邏輯讀取埠：`scan_row[3:0]` → `explored_row_out[15:0]`。
 
-### 3.6 `item_manager.v`（Phase 6 規格已鎖定）
-- **責任**：管理 3 顆固定電池座標（`BAT0=(14,1)`, `BAT1=(7,9)`, `BAT2=(1,13)`）、領取狀態 `reg [2:0] battery_collected` 以及出口座標 `EXIT=(14,14)`。
+### 3.6 `item_manager.v`（動態電池座標 + 固定出口 `(13, 13)`）
+- **責任**：接收來自 `maze_generator` 之 3 顆動態隨機電池輸入埠（`bat0_x/y`, `bat1_x/y`, `bat2_x/y`），管理領取狀態 `reg [2:0] battery_collected` 以及固定出口座標 `EXIT_X = 4'd13, EXIT_Y = 4'd13`。
 - **同週期領取與輸出**：
-  - 當 `item_en && step_valid` 且 `(next_x, next_y)` 命中尚未領取之電池時，當拍組合輸出 `battery_pickup_now = 1'b1`，並於該 `clk` 上升緣將對應 `battery_collected[i] <= 1'b1` 且產生 1-cycle 同步脈衝 `battery_picked_pulse`（供 Phase 7 LCD 提示用）。
-  - 出口偵測：`at_exit = (player_x == EXIT_X && player_y == EXIT_Y)`；另提供 `next_at_exit` 供 Phase 7 FSM 判斷最後一步抵達出口之優先權。
+  - 當 `item_en && step_valid` 且 `(next_x, next_y)` 命中尚未領取之電池時，當拍組合輸出 `battery_pickup_now = 1'b1`，並於該 `clk` 上升緣將對應 `battery_collected[i] <= 1'b1` 且產生 1-cycle 同步脈衝 `battery_picked_pulse`（供 LCD 提示用）。
+  - 出口偵測：`at_exit = (player_x == EXIT_X && player_y == EXIT_Y)`；另提供 `next_at_exit` 供 FSM 判斷最後一步抵達出口之優先權。
   - 列顯示遮罩（`bit[15]`=`x=0`）：`bat_row_mask[15:0]`（僅顯示未領取電池）、`exit_row_mask[15:0]`。
 
 ### 3.7 `energy_manager.v`（Phase 6 規格已鎖定）
@@ -123,10 +131,14 @@
   - `blink_battery`：慢速亮閃，約 1 Hz、50% 佔空比（`anim_phase < 3'd4` 為 `1`，其餘為 `0`）。
   - `blink_exit`：亮雙閃信標，週期約 1 秒（`anim_phase == 3'd0 || anim_phase == 3'd2` 為 `1`，其餘為 `0`）。
 
-### 4.2 `map_renderer.v`（方案 B 迷宮輪廓模式已鎖定）
+### 4.2 `map_renderer.v`（方案 B 迷宮輪廓模式 + `PREVIEW` 覆寫模式）
 - **責任**：依 `led_matrix_driver` 送入的 `scan_row [3:0]`，即時合成該列 16-bit 像素 `row_pixels [15:0]`（`bit[15]` 對應 `x=0` 最左欄），避免 256-bit 大匯流排以節省 FPGA LE 並符合 Web FPGA Simulator（Verilator WASM ≤ 64-bit）規範。
 - **預設參數**：`parameter PATH_EXPLORED_ON = 1'b0`（已探索牆壁 ON、已探索空地 OFF）。
-- **每格顯示優先順序**：
+- **`preview_mode == 1`（開局電池提示覆寫）**：
+  - 玩家起點 `(player_x, player_y)` → `1'b1`（恆亮空間錨點）
+  - 3 顆電池（`bat_row_mask`）→ `blink_player`（4 Hz 快閃，2 秒內清晰可辨）
+  - 所有牆壁、走道與出口 → `1'b0`（OFF，不劇透迷宮路徑）
+- **`preview_mode == 0` 正常模式每格顯示優先順序**：
   1. 該格未探索 → `1'b0`（OFF）
   2. `(x, y) == (player_x, player_y)` → `blink_player`
   3. `(x, y)` 為未取得之電池 → `blink_battery`
@@ -135,10 +147,10 @@
 
 ### 4.3 `led_matrix_driver.v`（Phase 1 已通過 `iverilog` 與 Web FPGA Simulator 驗證）
 - **責任**：以 16-bit 列查詢介面（輸出 `scan_row [3:0]`、輸入 `row_pixels [15:0]`）掃描驅動 16×16 單色紅色 LED Matrix。
-- **參數化預設**：`ROW_ACTIVE_HIGH = 1`, `COL_ACTIVE_HIGH = 1`, `COL_MSB_LEFT = 1`（已於 Web FPGA Simulator 16×16 Matrix 驗證無鬼影、座標方向正確；待實機 VeriInstrument 確認後鎖定）。
+- **參數化預設**：`ROW_ACTIVE_HIGH = 1`, `COL_ACTIVE_HIGH = 1`, `COL_MSB_LEFT = 1`。
 
-### 4.4 `lcd_controller.v`（Phase 7 規格已鎖定：VeriInstrument 12-bit 2×16 Text LCD）
+### 4.4 `lcd_controller.v`（VeriInstrument 12-bit 2×16 Text LCD，共 9 組畫面）
 - **責任**：驅動 SMIMS VeriInstrument 12-bit 並列 `Text LCD display`（非 HD44780，禁止送出 `0x38`/`0x0C` 或標準 ASCII）。
 - **介面（12-bit）**：`lcd_db[7:0]`（`ASCII - 8'h20`）、`lcd_rs`（`0`=Cmd, `1`=Data）、`lcd_rw`（固定 `1'b0`）、`lcd_en`（`1→0` 負緣鎖存）、`lcd_rst`（`1`=清畫面並歸位）。
-- **抗閃爍刷新機制**：僅於 Reset 或顯示狀態/內容變動（Dirty Flag + `refresh_pending`）時，由 `ce_lcd` 執行一次完整刷新：`lcd_rst` 1 拍 → 指令 `0xFC`（隱藏游標）→ 依序寫入 `char_idx = 0..31`（每筆 `lcd_en = 1 → 0` 兩拍），其餘時間閒置。
-- **全部 7 組畫面定稿**：`TITLE`、`PLAYING`（含三位數能源）、`BATTERY FOUND! / ENERGY +20`（1.5 秒）、`WARNING! / LOW ENERGY`（低能源每 2 秒交替）、`PAUSED / PRESS RESUME`、`LEVEL CLEAR! / THE LIGHT LIVES`、`OUT OF ENERGY! / GAME OVER`。
+- **抗閃爍刷新機制**：僅於 Reset 或顯示狀態/內容變動（Dirty Flag 涵蓋全部 3-bit `game_state` + `refresh_pending`）時，由 `ce_lcd` 執行一次完整刷新：`lcd_rst` 1 拍 → 指令 `0xFC`（隱藏游標）→ 依序寫入 `char_idx = 0..31`（每筆 `lcd_en = 1 → 0` 兩拍），其餘時間閒置。
+- **全部 9 組畫面定稿**：`TITLE`、`GENERATING`（`GENERATING MAZE / PLEASE WAIT...`）、`PREVIEW`（`BATTERY PREVIEW / MEMORIZE SPOTS!`）、`PLAYING`（含三位數能源）、`BATTERY FOUND! / ENERGY +20`（1.5 秒）、`WARNING! / LOW ENERGY`（低能源每 2 秒交替）、`PAUSED / PRESS RESUME`、`LEVEL CLEAR! / THE LIGHT LIVES`、`OUT OF ENERGY! / GAME OVER`。

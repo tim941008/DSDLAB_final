@@ -134,11 +134,22 @@ module top_phase6_energy_test #(
     );
 
     map_manager u_map_manager (
-        .query_x  (cand_x),
-        .query_y  (cand_y),
-        .is_wall  (target_is_wall),
-        .scan_row (scan_row),
-        .row_wall (row_wall)
+        .clk       (CLOCK_50),
+        .rst       (rst_sync_w),
+        .clear_all (1'b0),
+        .wr_en1    (1'b0),
+        .wr_x1     (4'd0),
+        .wr_y1     (4'd0),
+        .wr_val1   (1'b0),
+        .wr_en2    (1'b0),
+        .wr_x2     (4'd0),
+        .wr_y2     (4'd0),
+        .wr_val2   (1'b0),
+        .query_x   (cand_x),
+        .query_y   (cand_y),
+        .is_wall   (target_is_wall),
+        .scan_row  (scan_row),
+        .row_wall  (row_wall)
     );
 
     // Phase 6: movement locked when energy reaches 0
@@ -186,7 +197,10 @@ module top_phase6_energy_test #(
         .explored_row_out (explored_row)
     );
 
-    item_manager u_item_manager (
+    item_manager #(
+        .EXIT_X (4'd14),
+        .EXIT_Y (4'd14)
+    ) u_item_manager (
         .clk                  (CLOCK_50),
         .rst                  (rst_sync_w),
         .game_init            (cmd_restart),
@@ -196,6 +210,12 @@ module top_phase6_energy_test #(
         .next_y               (next_y),
         .player_x             (player_x),
         .player_y             (player_y),
+        .bat0_x               (4'd14),
+        .bat0_y               (4'd1),
+        .bat1_x               (4'd7),
+        .bat1_y               (4'd9),
+        .bat2_x               (4'd1),
+        .bat2_y               (4'd13),
         .scan_row             (scan_row),
         .battery_collected    (battery_collected),
         .battery_pickup_now   (battery_pickup_now),
@@ -236,6 +256,7 @@ module top_phase6_energy_test #(
         .exit_row_mask (exit_row_mask),
         .player_x      (player_x),
         .player_y      (player_y),
+        .preview_mode  (1'b0),
         .blink_player  (blink_player),
         .blink_battery (blink_battery),
         .blink_exit    (blink_exit),

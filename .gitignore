@@ -28,3 +28,7 @@ greybox_tmp/
 .DS_Store
 Thumbs.db
 *.bak
+
+# Local reference manuals (untracked)
+docs/VLA-USB_Hardware_Installation_Manual_v3.10.md
+*.pdf

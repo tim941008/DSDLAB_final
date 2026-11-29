@@ -117,11 +117,22 @@ module top_phase5_explore_test #(
     );
 
     map_manager u_map_manager (
-        .query_x  (cand_x),
-        .query_y  (cand_y),
-        .is_wall  (target_is_wall),
-        .scan_row (scan_row),
-        .row_wall (row_wall)
+        .clk       (CLOCK_50),
+        .rst       (rst_sync_w),
+        .clear_all (1'b0),
+        .wr_en1    (1'b0),
+        .wr_x1     (4'd0),
+        .wr_y1     (4'd0),
+        .wr_val1   (1'b0),
+        .wr_en2    (1'b0),
+        .wr_x2     (4'd0),
+        .wr_y2     (4'd0),
+        .wr_val2   (1'b0),
+        .query_x   (cand_x),
+        .query_y   (cand_y),
+        .is_wall   (target_is_wall),
+        .scan_row  (scan_row),
+        .row_wall  (row_wall)
     );
 
     collision_detector u_collision_detector (
@@ -186,6 +197,7 @@ module top_phase5_explore_test #(
         .exit_row_mask (16'h0000),
         .player_x      (player_x),
         .player_y      (player_y),
+        .preview_mode  (1'b0),
         .blink_player  (blink_player),
         .blink_battery (blink_battery),
         .blink_exit    (blink_exit),

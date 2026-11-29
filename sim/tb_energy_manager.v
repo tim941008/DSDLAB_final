@@ -85,11 +85,22 @@ module tb_energy_manager;
     integer pulse_seen;
 
     map_manager u_map (
-        .query_x  (cand_x),
-        .query_y  (cand_y),
-        .is_wall  (target_is_wall),
-        .scan_row (scan_row),
-        .row_wall (row_wall)
+        .clk       (clk),
+        .rst       (rst),
+        .clear_all (1'b0),
+        .wr_en1    (1'b0),
+        .wr_x1     (4'd0),
+        .wr_y1     (4'd0),
+        .wr_val1   (1'b0),
+        .wr_en2    (1'b0),
+        .wr_x2     (4'd0),
+        .wr_y2     (4'd0),
+        .wr_val2   (1'b0),
+        .query_x   (cand_x),
+        .query_y   (cand_y),
+        .is_wall   (target_is_wall),
+        .scan_row  (scan_row),
+        .row_wall  (row_wall)
     );
 
     collision_detector u_collision (
@@ -136,7 +147,10 @@ module tb_energy_manager;
         .explored_row_out (explored_row)
     );
 
-    item_manager u_item (
+    item_manager #(
+        .EXIT_X (4'd14),
+        .EXIT_Y (4'd14)
+    ) u_item (
         .clk                  (clk),
         .rst                  (rst),
         .game_init            (game_init),
@@ -146,6 +160,12 @@ module tb_energy_manager;
         .next_y               (next_y),
         .player_x             (player_x),
         .player_y             (player_y),
+        .bat0_x               (4'd14),
+        .bat0_y               (4'd1),
+        .bat1_x               (4'd7),
+        .bat1_y               (4'd9),
+        .bat2_x               (4'd1),
+        .bat2_y               (4'd13),
         .scan_row             (scan_row),
         .battery_collected    (battery_collected),
         .battery_pickup_now   (battery_pickup_now),
@@ -176,6 +196,7 @@ module tb_energy_manager;
         .exit_row_mask (exit_row_mask),
         .player_x      (player_x),
         .player_y      (player_y),
+        .preview_mode  (1'b0),
         .blink_player  (blink_p),
         .blink_battery (blink_b),
         .blink_exit    (blink_e),

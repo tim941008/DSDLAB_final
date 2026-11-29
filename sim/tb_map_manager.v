@@ -64,20 +64,42 @@ module tb_map_manager;
 
     // Instance 1: standalone map_manager for 256-cell exhaustive check
     map_manager u_map_direct (
-        .query_x  (direct_qx),
-        .query_y  (direct_qy),
-        .is_wall  (direct_is_wall),
-        .scan_row (direct_scan_row),
-        .row_wall (direct_row_wall)
+        .clk       (clk),
+        .rst       (rst),
+        .clear_all (1'b0),
+        .wr_en1    (1'b0),
+        .wr_x1     (4'd0),
+        .wr_y1     (4'd0),
+        .wr_val1   (1'b0),
+        .wr_en2    (1'b0),
+        .wr_x2     (4'd0),
+        .wr_y2     (4'd0),
+        .wr_val2   (1'b0),
+        .query_x   (direct_qx),
+        .query_y   (direct_qy),
+        .is_wall   (direct_is_wall),
+        .scan_row  (direct_scan_row),
+        .row_wall  (direct_row_wall)
     );
 
     // Instance 2: integrated map + collision + player + renderer
     map_manager u_map_game (
-        .query_x  (cand_x),
-        .query_y  (cand_y),
-        .is_wall  (target_is_wall),
-        .scan_row (rend_scan_row),
-        .row_wall (maze_row_wall)
+        .clk       (clk),
+        .rst       (rst),
+        .clear_all (1'b0),
+        .wr_en1    (1'b0),
+        .wr_x1     (4'd0),
+        .wr_y1     (4'd0),
+        .wr_val1   (1'b0),
+        .wr_en2    (1'b0),
+        .wr_x2     (4'd0),
+        .wr_y2     (4'd0),
+        .wr_val2   (1'b0),
+        .query_x   (cand_x),
+        .query_y   (cand_y),
+        .is_wall   (target_is_wall),
+        .scan_row  (rend_scan_row),
+        .row_wall  (maze_row_wall)
     );
 
     collision_detector u_collision (
@@ -119,6 +141,7 @@ module tb_map_manager;
         .exit_row_mask (rend_exit_mask),
         .player_x      (player_x),
         .player_y      (player_y),
+        .preview_mode  (1'b0),
         .blink_player  (rend_blink_p),
         .blink_battery (rend_blink_b),
         .blink_exit    (rend_blink_e),
@@ -135,6 +158,7 @@ module tb_map_manager;
         .exit_row_mask (rend_exit_mask),
         .player_x      (player_x),
         .player_y      (player_y),
+        .preview_mode  (1'b0),
         .blink_player  (rend_blink_p),
         .blink_battery (rend_blink_b),
         .blink_exit    (rend_blink_e),

@@ -35,11 +35,13 @@ module lcd_controller #(
     output reg        lcd_rst
 );
 
-    localparam [2:0] TITLE     = 3'd0;
-    localparam [2:0] PLAYING   = 3'd1;
-    localparam [2:0] PAUSE     = 3'd2;
-    localparam [2:0] GAME_OVER = 3'd3;
-    localparam [2:0] VICTORY   = 3'd4;
+    localparam [2:0] TITLE      = 3'd0;
+    localparam [2:0] PLAYING    = 3'd1;
+    localparam [2:0] PAUSE      = 3'd2;
+    localparam [2:0] GAME_OVER  = 3'd3;
+    localparam [2:0] VICTORY    = 3'd4;
+    localparam [2:0] GENERATING = 3'd5;
+    localparam [2:0] PREVIEW    = 3'd6;
 
     localparam [2:0] S_IDLE      = 3'd0;
     localparam [2:0] S_RST_CLEAR = 3'd1;
@@ -383,6 +385,81 @@ module lcd_controller #(
                     5'd22: next_char_code = enc("V");
                     5'd23: next_char_code = enc("E");
                     5'd24: next_char_code = enc("R");
+                    default: next_char_code = 8'h00;
+                endcase
+            end
+
+            GENERATING: begin
+                // Line 1: "GENERATING MAZE "
+                // Line 2: "PLEASE WAIT...  "
+                case (char_idx)
+                    5'd0:  next_char_code = enc("G");
+                    5'd1:  next_char_code = enc("E");
+                    5'd2:  next_char_code = enc("N");
+                    5'd3:  next_char_code = enc("E");
+                    5'd4:  next_char_code = enc("R");
+                    5'd5:  next_char_code = enc("A");
+                    5'd6:  next_char_code = enc("T");
+                    5'd7:  next_char_code = enc("I");
+                    5'd8:  next_char_code = enc("N");
+                    5'd9:  next_char_code = enc("G");
+                    5'd10: next_char_code = enc(" ");
+                    5'd11: next_char_code = enc("M");
+                    5'd12: next_char_code = enc("A");
+                    5'd13: next_char_code = enc("Z");
+                    5'd14: next_char_code = enc("E");
+                    5'd16: next_char_code = enc("P");
+                    5'd17: next_char_code = enc("L");
+                    5'd18: next_char_code = enc("E");
+                    5'd19: next_char_code = enc("A");
+                    5'd20: next_char_code = enc("S");
+                    5'd21: next_char_code = enc("E");
+                    5'd22: next_char_code = enc(" ");
+                    5'd23: next_char_code = enc("W");
+                    5'd24: next_char_code = enc("A");
+                    5'd25: next_char_code = enc("I");
+                    5'd26: next_char_code = enc("T");
+                    5'd27: next_char_code = enc(".");
+                    5'd28: next_char_code = enc(".");
+                    5'd29: next_char_code = enc(".");
+                    default: next_char_code = 8'h00;
+                endcase
+            end
+
+            PREVIEW: begin
+                // Line 1: "BATTERY PREVIEW "
+                // Line 2: "MEMORIZE SPOTS! "
+                case (char_idx)
+                    5'd0:  next_char_code = enc("B");
+                    5'd1:  next_char_code = enc("A");
+                    5'd2:  next_char_code = enc("T");
+                    5'd3:  next_char_code = enc("T");
+                    5'd4:  next_char_code = enc("E");
+                    5'd5:  next_char_code = enc("R");
+                    5'd6:  next_char_code = enc("Y");
+                    5'd7:  next_char_code = enc(" ");
+                    5'd8:  next_char_code = enc("P");
+                    5'd9:  next_char_code = enc("R");
+                    5'd10: next_char_code = enc("E");
+                    5'd11: next_char_code = enc("V");
+                    5'd12: next_char_code = enc("I");
+                    5'd13: next_char_code = enc("E");
+                    5'd14: next_char_code = enc("W");
+                    5'd16: next_char_code = enc("M");
+                    5'd17: next_char_code = enc("E");
+                    5'd18: next_char_code = enc("M");
+                    5'd19: next_char_code = enc("O");
+                    5'd20: next_char_code = enc("R");
+                    5'd21: next_char_code = enc("I");
+                    5'd22: next_char_code = enc("Z");
+                    5'd23: next_char_code = enc("E");
+                    5'd24: next_char_code = enc(" ");
+                    5'd25: next_char_code = enc("S");
+                    5'd26: next_char_code = enc("P");
+                    5'd27: next_char_code = enc("O");
+                    5'd28: next_char_code = enc("T");
+                    5'd29: next_char_code = enc("S");
+                    5'd30: next_char_code = enc("!");
                     default: next_char_code = 8'h00;
                 endcase
             end
