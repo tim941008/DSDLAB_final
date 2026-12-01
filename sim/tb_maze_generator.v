@@ -4,21 +4,25 @@
 // Description:
 //   Self-checking mathematical verification for hardware real-time random maze
 //   generator (`maze_generator` + `map_manager`):
-//     - Triggers 5 random maze generations at different LFSR timestamps
+//     - Triggers 10 random maze generations at different LFSR timestamps
 //     - For EVERY maze verifies:
-//       1. Completes in < 200 clocks with 1-cycle `gen_done`
-//       2. Outer borders (x=0,14,15 and y=0,14,15) are 100% WALL (1)
-//       3. All 256 cells satisfy `is_wall === row_wall[15 - x]` (no mirroring)
-//       4. Start (1,1), Exit (13,13), Bat0, Bat1, Bat2 are all PATH (0)
-//          and all 5 coordinates are pairwise distinct & in valid quadrants
-//       5. Real BFS from (1,1) proves 100% reachability to Exit (13,13) and
-//          all 3 batteries, printing exact shortest path step counts
-//     - Verifies all 5 generated mazes are not identical (randomness check)
+//       1. Completes in < 220 clocks with 1-cycle `gen_done`
+//       2. Outer borders (x=0,15 and y=0,15) are 100% 1-cell-thick WALL (1),
+//          and rim cells x=14 / y=14 contain navigable paths (no double-thick wall)
+//       3. Zero 2x2 open blobs anywhere in the 16x16 maze
+//       4. All 256 cells satisfy `is_wall === row_wall[15 - x]` (no mirroring)
+//       5. Start (1,1), Exit (exit_x,exit_y), Bat0, Bat1, Bat2 are all PATH (0)
+//          and all 5 coordinates are pairwise distinct
+//       6. Exit is strictly inside lower-right triangle (odd x,y in 7..13,
+//          x + y >= 20) and NEVER at (13,13)
+//       7. Real BFS from (1,1) proves 100% reachability of EVERY open cell
+//          (including x=14/y=14 rim cells), dynamic Exit, and all 3 batteries
+//     - Verifies generated mazes and exit positions vary across runs
 // Standard: Verilog-2001 (0 errors / 0 warnings under `iverilog -g2001 -Wall`)
 // =============================================================================
 module tb_maze_generator;
 
-    localparam integer NUM_MAZES = 5;
+    localparam integer NUM_MAZES = 10;
 
     reg         clk;
     reg         rst;
@@ -38,6 +42,7 @@ module tb_maze_generator;
     wire [3:0]  bat0_x, bat0_y;
     wire [3:0]  bat1_x, bat1_y;
     wire [3:0]  bat2_x, bat2_y;
+    wire [3:0]  exit_x, exit_y;
 
     reg  [3:0]  query_x;
     reg  [3:0]  query_y;
@@ -64,7 +69,9 @@ module tb_maze_generator;
         .bat1_x         (bat1_x),
         .bat1_y         (bat1_y),
         .bat2_x         (bat2_x),
-        .bat2_y         (bat2_y)
+        .bat2_y         (bat2_y),
+        .exit_x         (exit_x),
+        .exit_y         (exit_y)
     );
 
     map_manager u_map (
@@ -89,8 +96,10 @@ module tb_maze_generator;
     initial clk = 1'b0;
     always #5 clk = ~clk;
 
-    // Snapshots for randomness comparison across 5 runs
+    // Snapshots for randomness comparison across runs
     reg [15:0] maze_snap [0:NUM_MAZES-1][0:15];
+    reg [3:0]  exit_snap_x [0:NUM_MAZES-1];
+    reg [3:0]  exit_snap_y [0:NUM_MAZES-1];
 
     // BFS buffers
     reg [15:0] cur_grid [0:15];
@@ -108,8 +117,9 @@ module tb_maze_generator;
     integer    dx, dy;
     integer    idx_cur, idx_nxt;
     integer    d_exit, d_b0, d_b1, d_b2;
-    integer    open_cells;
-    integer    a, b, r, diff_found, distinct_pairs;
+    integer    open_cells, rim_r_open, rim_b_open, blob_count, unreachable_open;
+    integer    cur_run, max_run, worst_run_all;
+    integer    a, b, r, diff_found, distinct_pairs, distinct_exits;
     integer    wait_gaps [0:NUM_MAZES-1];
 
     task run_bfs;
@@ -156,18 +166,24 @@ module tb_maze_generator;
         $dumpfile("sim/tb_maze_generator.vcd");
         $dumpvars(0, tb_maze_generator);
 
-        errors    = 0;
-        rst       = 1'b1;
-        gen_start = 1'b0;
-        query_x   = 4'd0;
-        query_y   = 4'd0;
-        scan_row  = 4'd0;
+        errors        = 0;
+        worst_run_all = 0;
+        rst           = 1'b1;
+        gen_start     = 1'b0;
+        query_x       = 4'd0;
+        query_y       = 4'd0;
+        scan_row      = 4'd0;
 
         wait_gaps[0] = 3;
         wait_gaps[1] = 19;
         wait_gaps[2] = 61;
         wait_gaps[3] = 137;
         wait_gaps[4] = 283;
+        wait_gaps[5] = 47;
+        wait_gaps[6] = 89;
+        wait_gaps[7] = 173;
+        wait_gaps[8] = 229;
+        wait_gaps[9] = 311;
 
         repeat (2) @(posedge clk);
         rst = 1'b0;
@@ -183,15 +199,15 @@ module tb_maze_generator;
             @(negedge clk);
             gen_start = 1'b0;
 
-            // Count cycles until gen_done (must be < 200)
+            // Count cycles until gen_done (must be < 220)
             cyc = 0;
-            while (!gen_done && cyc < 200) begin
+            while (!gen_done && cyc < 220) begin
                 @(posedge clk);
                 #1;
                 cyc = cyc + 1;
             end
 
-            if (!gen_done || cyc >= 200) begin
+            if (!gen_done || cyc >= 220) begin
                 $display("[FAIL] Maze #%0d: gen_done timeout (cyc=%0d)", run_idx + 1, cyc);
                 errors = errors + 1;
             end
@@ -204,14 +220,19 @@ module tb_maze_generator;
                 errors = errors + 1;
             end
 
+            exit_snap_x[run_idx] = exit_x;
+            exit_snap_y[run_idx] = exit_y;
+
             // Read all 256 cells and check single-cell vs row-query consistency
             open_cells = 0;
+            rim_r_open = 0;
+            rim_b_open = 0;
             for (y = 0; y < 16; y = y + 1) begin
                 scan_row = y[3:0];
                 query_y  = y[3:0];
                 #1;
-                cur_grid[y]              = row_wall;
-                maze_snap[run_idx][y]    = row_wall;
+                cur_grid[y]           = row_wall;
+                maze_snap[run_idx][y] = row_wall;
                 for (x = 0; x < 16; x = x + 1) begin
                     query_x = x[3:0];
                     #1;
@@ -221,9 +242,11 @@ module tb_maze_generator;
                     end
                     if (is_wall == 1'b0) begin
                         open_cells = open_cells + 1;
+                        if (x == 14) rim_r_open = rim_r_open + 1;
+                        if (y == 14) rim_b_open = rim_b_open + 1;
                     end
-                    // Outer borders x=0,14,15 and y=0,14,15 MUST be WALL (1)
-                    if (x == 0 || x == 14 || x == 15 || y == 0 || y == 14 || y == 15) begin
+                    // Outer 1-cell borders x=0,15 and y=0,15 MUST be WALL (1)
+                    if (x == 0 || x == 15 || y == 0 || y == 15) begin
                         if (is_wall !== 1'b1) begin
                             $display("[FAIL] Maze #%0d: border (%0d,%0d) not WALL!", run_idx + 1, x, y);
                             errors = errors + 1;
@@ -232,13 +255,74 @@ module tb_maze_generator;
                 end
             end
 
-            // Check Start (1,1), Exit (13,13), Bat0, Bat1, Bat2 are PATH (0)
+            // Verify x=14 and y=14 have carved paths (no solid double-thick outer wall)
+            if (rim_r_open == 0 || rim_b_open == 0) begin
+                $display("[FAIL] Maze #%0d: rim not expanded (rim_r=%0d, rim_b=%0d)",
+                         run_idx + 1, rim_r_open, rim_b_open);
+                errors = errors + 1;
+            end
+
+            // Verify ZERO 2x2 open blobs anywhere in the 16x16 maze
+            blob_count = 0;
+            for (y = 0; y < 15; y = y + 1) begin
+                for (x = 0; x < 15; x = x + 1) begin
+                    if (cur_grid[y][15 - x] == 1'b0 &&
+                        cur_grid[y][14 - x] == 1'b0 &&
+                        cur_grid[y + 1][15 - x] == 1'b0 &&
+                        cur_grid[y + 1][14 - x] == 1'b0) begin
+                        blob_count = blob_count + 1;
+                    end
+                end
+            end
+            if (blob_count != 0) begin
+                $display("[FAIL] Maze #%0d: found %0d 2x2 open blob(s)!", run_idx + 1, blob_count);
+                errors = errors + 1;
+            end
+
+            // Measure max consecutive horizontal/vertical open straight corridor length
+            max_run = 0;
+            for (y = 1; y <= 13; y = y + 2) begin
+                cur_run = 0;
+                for (x = 1; x <= 13; x = x + 1) begin
+                    if (cur_grid[y][15 - x] == 1'b0) begin
+                        cur_run = cur_run + 1;
+                        if (cur_run > max_run) max_run = cur_run;
+                    end else begin
+                        cur_run = 0;
+                    end
+                end
+            end
+            for (x = 1; x <= 13; x = x + 2) begin
+                cur_run = 0;
+                for (y = 1; y <= 13; y = y + 1) begin
+                    if (cur_grid[y][15 - x] == 1'b0) begin
+                        cur_run = cur_run + 1;
+                        if (cur_run > max_run) max_run = cur_run;
+                    end else begin
+                        cur_run = 0;
+                    end
+                end
+            end
+            if (max_run > worst_run_all) worst_run_all = max_run;
+
+            // Check Exit is strictly in lower-right triangle (odd x,y in 7..13, x+y>=20) and != (13,13)
+            if ((exit_x == 4'd13 && exit_y == 4'd13) ||
+                (exit_x[0] !== 1'b1) || (exit_y[0] !== 1'b1) ||
+                (exit_x < 4'd7) || (exit_x > 4'd13) ||
+                (exit_y < 4'd7) || (exit_y > 4'd13) ||
+                ((exit_x + exit_y) < 5'd20)) begin
+                $display("[FAIL] Maze #%0d: Exit (%0d,%0d) outside lower-right triangle or at (13,13)!",
+                         run_idx + 1, exit_x, exit_y);
+                errors = errors + 1;
+            end
+
+            // Check Start (1,1), dynamic Exit, Bat0, Bat1, Bat2 are PATH (0)
             if (cur_grid[1][15 - 1] !== 1'b0) begin
                 $display("[FAIL] Maze #%0d: Start (1,1) is WALL", run_idx + 1);
                 errors = errors + 1;
             end
-            if (cur_grid[13][15 - 13] !== 1'b0) begin
-                $display("[FAIL] Maze #%0d: Exit (13,13) is WALL", run_idx + 1);
+            if (cur_grid[exit_y][15 - exit_x] !== 1'b0) begin
+                $display("[FAIL] Maze #%0d: Exit (%0d,%0d) is WALL", run_idx + 1, exit_x, exit_y);
                 errors = errors + 1;
             end
             if (cur_grid[bat0_y][15 - bat0_x] !== 1'b0) begin
@@ -255,9 +339,10 @@ module tb_maze_generator;
             end
 
             // Check all 5 key coordinates are pairwise distinct
-            if ((bat0_x == 4'd1  && bat0_y == 4'd1)  || (bat0_x == 4'd13 && bat0_y == 4'd13) ||
-                (bat1_x == 4'd1  && bat1_y == 4'd1)  || (bat1_x == 4'd13 && bat1_y == 4'd13) ||
-                (bat2_x == 4'd1  && bat2_y == 4'd1)  || (bat2_x == 4'd13 && bat2_y == 4'd13) ||
+            if ((bat0_x == 4'd1   && bat0_y == 4'd1)   || (bat0_x == exit_x && bat0_y == exit_y) ||
+                (bat1_x == 4'd1   && bat1_y == 4'd1)   || (bat1_x == exit_x && bat1_y == exit_y) ||
+                (bat2_x == 4'd1   && bat2_y == 4'd1)   || (bat2_x == exit_x && bat2_y == exit_y) ||
+                (exit_x == 4'd1   && exit_y == 4'd1)   ||
                 (bat0_x == bat1_x && bat0_y == bat1_y) ||
                 (bat0_x == bat2_x && bat0_y == bat2_y) ||
                 (bat1_x == bat2_x && bat1_y == bat2_y)) begin
@@ -265,29 +350,40 @@ module tb_maze_generator;
                 errors = errors + 1;
             end
 
-            // Run real BFS from Start (1,1)
+            // Run real BFS from Start (1,1) and verify EVERY open cell is reachable
             run_bfs();
 
-            d_exit = dist_arr[13 * 16 + 13];
+            unreachable_open = 0;
+            for (y = 0; y < 16; y = y + 1) begin
+                for (x = 0; x < 16; x = x + 1) begin
+                    if (cur_grid[y][15 - x] == 1'b0 && dist_arr[y * 16 + x] < 0) begin
+                        unreachable_open = unreachable_open + 1;
+                    end
+                end
+            end
+
+            d_exit = dist_arr[exit_y * 16 + exit_x];
             d_b0   = dist_arr[bat0_y * 16 + bat0_x];
             d_b1   = dist_arr[bat1_y * 16 + bat1_x];
             d_b2   = dist_arr[bat2_y * 16 + bat2_x];
 
-            if (d_exit < 0 || d_b0 < 0 || d_b1 < 0 || d_b2 < 0) begin
-                $display("[FAIL] Maze #%0d: Unreachable target! exit=%0d b0=%0d b1=%0d b2=%0d",
-                         run_idx + 1, d_exit, d_b0, d_b1, d_b2);
+            if (unreachable_open != 0 || d_exit < 0 || d_b0 < 0 || d_b1 < 0 || d_b2 < 0) begin
+                $display("[FAIL] Maze #%0d: Unreachable open=%0d exit=%0d b0=%0d b1=%0d b2=%0d",
+                         run_idx + 1, unreachable_open, d_exit, d_b0, d_b1, d_b2);
                 errors = errors + 1;
             end else begin
-                $display("[PASS] Maze #%0d (%0d cyc, %0d open cells): Exit(13,13)=%0d steps | Bat0(%0d,%0d)=%0d | Bat1(%0d,%0d)=%0d | Bat2(%0d,%0d)=%0d",
-                         run_idx + 1, cyc, open_cells, d_exit,
+                $display("[PASS] Maze #%0d (%0d cyc, %0d open, rimR=%0d rimB=%0d, blobs=0): Exit(%0d,%0d)=%0d steps | Bat0(%0d,%0d)=%0d | Bat1(%0d,%0d)=%0d | Bat2(%0d,%0d)=%0d",
+                         run_idx + 1, cyc, open_cells, rim_r_open, rim_b_open,
+                         exit_x, exit_y, d_exit,
                          bat0_x, bat0_y, d_b0,
                          bat1_x, bat1_y, d_b1,
                          bat2_x, bat2_y, d_b2);
             end
         end
 
-        // Verify randomness: all pairs of generated mazes are distinct
+        // Verify randomness: generated mazes and exits vary across runs
         distinct_pairs = 0;
+        distinct_exits = 0;
         for (a = 0; a < NUM_MAZES; a = a + 1) begin
             for (b = a + 1; b < NUM_MAZES; b = b + 1) begin
                 diff_found = 0;
@@ -299,6 +395,9 @@ module tb_maze_generator;
                 if (diff_found) begin
                     distinct_pairs = distinct_pairs + 1;
                 end
+                if ((exit_snap_x[a] !== exit_snap_x[b]) || (exit_snap_y[a] !== exit_snap_y[b])) begin
+                    distinct_exits = distinct_exits + 1;
+                end
             end
         end
 
@@ -306,8 +405,15 @@ module tb_maze_generator;
             $display("[FAIL] All %0d generated mazes are identical!", NUM_MAZES);
             errors = errors + 1;
         end else begin
-            $display("[PASS] Randomness check: %0d / %0d maze pairs are distinct",
-                     distinct_pairs, (NUM_MAZES * (NUM_MAZES - 1)) / 2);
+            $display("[PASS] Randomness check: %0d / %0d maze pairs distinct, %0d / %0d exit pairs distinct, worst_straight=%0d",
+                     distinct_pairs, (NUM_MAZES * (NUM_MAZES - 1)) / 2,
+                     distinct_exits, (NUM_MAZES * (NUM_MAZES - 1)) / 2,
+                     worst_run_all);
+        end
+
+        if (distinct_exits == 0) begin
+            $display("[FAIL] Exit coordinate never varied across %0d runs!", NUM_MAZES);
+            errors = errors + 1;
         end
 
         if (errors == 0) begin

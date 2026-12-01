@@ -25,7 +25,7 @@ module lcd_controller #(
     input  wire       ce_lcd,
     input  wire       ce_anim,
     input  wire [2:0] game_state,
-    input  wire [35:0] level_bcd,
+    input  wire [7:0] level_bcd,
     input  wire [6:0] energy,
     input  wire       low_energy,
     input  wire       battery_picked_pulse,
@@ -104,13 +104,13 @@ module lcd_controller #(
     // Snapshot & Dirty-flag detection
     // -------------------------------------------------------------------------
     reg  [2:0] snap_state;
-    reg  [35:0] snap_level_bcd;
+    reg  [7:0] snap_level_bcd;
     reg  [6:0] snap_energy;
     reg        snap_bat;
     reg        snap_warn;
 
-    wire [47:0] cur_sig;
-    wire [47:0] snap_sig;
+    wire [19:0] cur_sig;
+    wire [19:0] snap_sig;
     wire        sig_dirty;
 
     assign cur_sig   = {game_state, level_bcd, energy, bat_banner_active, warn_page_active};
@@ -170,39 +170,6 @@ module lcd_controller #(
         input [7:0] ascii_c;
         begin
             enc = ascii_c - 8'h20;
-        end
-    endfunction
-
-    function [7:0] level_digit_code;
-        input [35:0] bcd;
-        input [3:0] digit_position;
-        reg [35:0] shifted_digits;
-        reg [3:0] digit;
-        reg found_digit;
-        integer most_significant;
-        integer source_index;
-        integer i;
-        begin
-            most_significant = 0;
-            found_digit = 1'b0;
-            for (i = 8; i >= 0; i = i - 1) begin
-                shifted_digits = bcd >> (i * 4);
-                if (!found_digit && (shifted_digits[3:0] != 4'd0)) begin
-                    most_significant = i;
-                    found_digit = 1'b1;
-                end
-            end
-            if (most_significant < 1) begin
-                most_significant = 1;
-            end
-            if (digit_position <= most_significant) begin
-                source_index = most_significant - digit_position;
-                shifted_digits = bcd >> (source_index * 4);
-                digit = shifted_digits[3:0];
-                level_digit_code = {4'h1, digit};
-            end else begin
-                level_digit_code = 8'h00;
-            end
         end
     endfunction
 
@@ -304,7 +271,7 @@ module lcd_controller #(
                         default: next_char_code = 8'h00;
                     endcase
                 end else begin
-                    // Line 1: "LEVEL: 01       " (up to 9 digits)
+                    // Line 1: "LEVEL: XX       " (01..99)
                     // Line 2: "ENERGY: XXX     "
                     case (char_idx)
                         5'd0:  next_char_code = enc("L");
@@ -314,15 +281,8 @@ module lcd_controller #(
                         5'd4:  next_char_code = enc("L");
                         5'd5:  next_char_code = enc(":");
                         5'd6:  next_char_code = enc(" ");
-                        5'd7:  next_char_code = level_digit_code(snap_level_bcd, 4'd0);
-                        5'd8:  next_char_code = level_digit_code(snap_level_bcd, 4'd1);
-                        5'd9:  next_char_code = level_digit_code(snap_level_bcd, 4'd2);
-                        5'd10: next_char_code = level_digit_code(snap_level_bcd, 4'd3);
-                        5'd11: next_char_code = level_digit_code(snap_level_bcd, 4'd4);
-                        5'd12: next_char_code = level_digit_code(snap_level_bcd, 4'd5);
-                        5'd13: next_char_code = level_digit_code(snap_level_bcd, 4'd6);
-                        5'd14: next_char_code = level_digit_code(snap_level_bcd, 4'd7);
-                        5'd15: next_char_code = level_digit_code(snap_level_bcd, 4'd8);
+                        5'd7:  next_char_code = {4'h1, snap_level_bcd[7:4]};
+                        5'd8:  next_char_code = {4'h1, snap_level_bcd[3:0]};
                         5'd16: next_char_code = enc("E");
                         5'd17: next_char_code = enc("N");
                         5'd18: next_char_code = enc("E");
@@ -524,8 +484,8 @@ module lcd_controller #(
             lcd_fsm         <= S_IDLE;
             refresh_pending <= 1'b1; // Force initial draw after reset
             snap_state      <= TITLE;
-            snap_level_bcd  <= 36'h000000001;
-            snap_energy     <= 7'd60;
+            snap_level_bcd  <= 8'h01;
+            snap_energy     <= 7'd100;
             snap_bat        <= 1'b0;
             snap_warn       <= 1'b0;
             char_idx        <= 5'd0;

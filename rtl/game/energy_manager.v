@@ -5,7 +5,8 @@
 //   Manages finite player energy (0..100) using 8-bit intermediate arithmetic
 //   to prevent overflow and underflow.
 //   Rules:
-//     - Resets to INIT_ENERGY (60) on `rst` or synchronous `game_init`.
+//     - Resets to INIT_ENERGY (default 100) on `rst`, and loads `init_energy`
+//       (per-level starting energy from game_fsm) on synchronous `game_init`.
 //     - Updates only when `energy_en && step_valid && (energy >= STEP_COST)`.
 //     - Single-cycle settlement order:
 //         1. Deduct STEP_COST (1)
@@ -18,7 +19,7 @@
 // Standard: Verilog-2001
 // =============================================================================
 module energy_manager #(
-    parameter [6:0] INIT_ENERGY       = 7'd60,
+    parameter [6:0] INIT_ENERGY       = 7'd100,
     parameter [6:0] MAX_ENERGY        = 7'd100,
     parameter [6:0] STEP_COST         = 7'd1,
     parameter [6:0] BATTERY_GAIN      = 7'd20,
@@ -27,6 +28,7 @@ module energy_manager #(
     input  wire       clk,
     input  wire       rst,
     input  wire       game_init,
+    input  wire [6:0] init_energy,
     input  wire       energy_en,
     input  wire       step_valid,
     input  wire       battery_pickup_now,
@@ -47,7 +49,7 @@ module energy_manager #(
         if (rst) begin
             energy <= INIT_ENERGY;
         end else if (game_init) begin
-            energy <= INIT_ENERGY;
+            energy <= init_energy;
         end else if (energy_en && step_valid && (energy >= STEP_COST)) begin
             energy <= next_energy;
         end

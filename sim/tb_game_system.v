@@ -60,7 +60,8 @@ module tb_game_system;
     wire       explore_en;
     wire       item_en;
     wire       energy_en;
-    wire [35:0] level_bcd;
+    wire [7:0] level_bcd;
+    wire [6:0] init_energy;
     wire       reveal_map;
     wire       display_en;
 
@@ -76,6 +77,7 @@ module tb_game_system;
     wire [3:0]  bat0_x, bat0_y;
     wire [3:0]  bat1_x, bat1_y;
     wire [3:0]  bat2_x, bat2_y;
+    wire [3:0]  exit_x, exit_y;
 
     wire [3:0]  player_x;
     wire [3:0]  player_y;
@@ -134,6 +136,7 @@ module tb_game_system;
         .item_en       (item_en),
         .energy_en     (energy_en),
         .level_bcd     (level_bcd),
+        .init_energy   (init_energy),
         .reveal_map    (reveal_map),
         .display_en    (display_en)
     );
@@ -157,7 +160,9 @@ module tb_game_system;
         .bat1_x         (bat1_x),
         .bat1_y         (bat1_y),
         .bat2_x         (bat2_x),
-        .bat2_y         (bat2_y)
+        .bat2_y         (bat2_y),
+        .exit_x         (exit_x),
+        .exit_y         (exit_y)
     );
 
     map_manager u_map (
@@ -239,6 +244,8 @@ module tb_game_system;
         .bat1_y               (bat1_y),
         .bat2_x               (bat2_x),
         .bat2_y               (bat2_y),
+        .exit_x               (exit_x),
+        .exit_y               (exit_y),
         .scan_row             (scan_row),
         .battery_collected    (battery_collected),
         .battery_pickup_now   (battery_pickup_now),
@@ -253,6 +260,7 @@ module tb_game_system;
         .clk                (clk),
         .rst                (rst),
         .game_init          (game_init),
+        .init_energy        (init_energy),
         .energy_en          (energy_en),
         .step_valid         (step_valid),
         .battery_pickup_now (battery_pickup_now),
@@ -316,7 +324,8 @@ module tb_game_system;
     wire        p_en_en;
     wire        p_reveal_map;
     wire        p_disp_en;
-    wire [35:0] p_level_bcd;
+    wire [7:0]  p_level_bcd;
+    wire [6:0]  p_init_energy;
     wire [3:0]  p_x, p_y, p_cx, p_cy, p_nx, p_ny;
     wire        p_oob, p_wall, p_step;
     wire [2:0]  p_bat_col;
@@ -331,7 +340,7 @@ module tb_game_system;
         .game_state(p_state), .gen_start(p_gen_start), .game_init(p_init),
         .preview_mode(p_prev), .is_playing(p_is_play),
         .move_allow(p_allow), .explore_en(p_exp_en), .item_en(p_item_en),
-        .energy_en(p_en_en), .level_bcd(p_level_bcd),
+        .energy_en(p_en_en), .level_bcd(p_level_bcd), .init_energy(p_init_energy),
         .reveal_map(p_reveal_map), .display_en(p_disp_en)
     );
     map_manager u_prio_map (
@@ -351,17 +360,18 @@ module tb_game_system;
         .clk(clk), .rst(rst), .game_init(p_init), .step_valid(p_step),
         .next_x(p_nx), .next_y(p_ny), .player_x(p_x), .player_y(p_y)
     );
-    item_manager #(.EXIT_X(4'd13), .EXIT_Y(4'd13)) u_prio_item (
+    item_manager u_prio_item (
         .clk(clk), .rst(rst), .game_init(p_init), .item_en(p_item_en), .step_valid(p_step),
         .next_x(p_nx), .next_y(p_ny), .player_x(p_x), .player_y(p_y),
         .bat0_x(4'd11), .bat0_y(4'd1), .bat1_x(4'd7), .bat1_y(4'd5), .bat2_x(4'd1), .bat2_y(4'd9),
+        .exit_x(4'd13), .exit_y(4'd13),
         .scan_row(4'd0),
         .battery_collected(p_bat_col), .battery_pickup_now(p_bat_now),
         .battery_picked_pulse(p_bat_pls), .at_exit(p_exit), .next_at_exit(p_nexit),
         .bat_row_mask(), .exit_row_mask()
     );
     energy_manager #(.INIT_ENERGY(7'd1)) u_prio_energy (
-        .clk(clk), .rst(rst), .game_init(p_init), .energy_en(p_en_en),
+        .clk(clk), .rst(rst), .game_init(p_init), .init_energy(7'd1), .energy_en(p_en_en),
         .step_valid(p_step), .battery_pickup_now(p_bat_now),
         .energy(p_energy), .out_of_energy(p_ooe), .low_energy(p_low)
     );
@@ -649,7 +659,7 @@ module tb_game_system;
             errors = errors + 1;
         end
         do_step(DIR_RIGHT);
-        if (player_x !== 4'd1 || energy !== 7'd60) begin
+        if (player_x !== 4'd1 || energy !== 7'd100) begin
             $display("[FAIL] Moved during TITLE!");
             errors = errors + 1;
         end
@@ -685,7 +695,7 @@ module tb_game_system;
         // Attempt movement during PREVIEW -> strictly blocked
         do_step(DIR_RIGHT);
         do_step(DIR_DOWN);
-        if (player_x !== 4'd1 || player_y !== 4'd1 || energy !== 7'd60) begin
+        if (player_x !== 4'd1 || player_y !== 4'd1 || energy !== 7'd100) begin
             $display("[FAIL] Movement occurred during PREVIEW!");
             errors = errors + 1;
         end
@@ -764,17 +774,17 @@ module tb_game_system;
         end
 
         wait_lcd_refresh();
-        check_lcd("LEVEL: 01       ", "ENERGY: 060     ", "PLAYING_060");
+        check_lcd("LEVEL: 01       ", "ENERGY: 100     ", "PLAYING_100");
 
         // ---------------------------------------------------------------------
-        // 5. Mid-refresh `refresh_pending` check (60 -> 59 -> 58)
+        // 5. Mid-refresh `refresh_pending` check (100 -> 99 -> 98)
         // ---------------------------------------------------------------------
         find_open_neighbor();
-        do_step(open_dir); // 60 -> 59
+        do_step(open_dir); // 100 -> 99
         repeat (20) @(posedge clk); // mid-write!
-        do_step(rev_dir);  // 59 -> 58, back at (1,1)
+        do_step(rev_dir);  // 99 -> 98, back at (1,1)
         repeat (140) @(posedge clk); #1;
-        check_lcd("LEVEL: 01       ", "ENERGY: 058     ", "REFRESH_PENDING_058");
+        check_lcd("LEVEL: 01       ", "ENERGY: 098     ", "REFRESH_PENDING_098");
 
         // ---------------------------------------------------------------------
         // 6. PLAYING -> PAUSE -> PLAYING
@@ -786,7 +796,7 @@ module tb_game_system;
             errors = errors + 1;
         end
         do_step(open_dir); // Frozen!
-        if (player_x !== 4'd1 || player_y !== 4'd1 || energy !== 7'd58) begin
+        if (player_x !== 4'd1 || player_y !== 4'd1 || energy !== 7'd98) begin
             $display("[FAIL] State changed during PAUSE!");
             errors = errors + 1;
         end
@@ -860,8 +870,8 @@ module tb_game_system;
 
         pulse_restart();
         wait_lcd_refresh();
-        if (game_state !== TITLE || energy !== 7'd60 || battery_collected !== 3'b000 ||
-            level_bcd !== 36'h000000001 ||
+        if (game_state !== TITLE || energy !== 7'd100 || battery_collected !== 3'b000 ||
+            level_bcd !== 8'h01 ||
             reveal_map !== 1'b0 || display_en !== 1'b0) begin
             $display("[FAIL] RESTART from GAME_OVER failed");
             errors = errors + 1;
@@ -883,9 +893,14 @@ module tb_game_system;
             $display("[PASS] cmd_start early skip from PREVIEW -> PLAYING verified");
         end
 
-        // Collect Bat1 on the way (guarantees ample energy) then walk to Exit (13,13)
+        // Collect Bat1 on the way (guarantees ample energy) then walk to dynamic Exit
+        if ((exit_x == 4'd13 && exit_y == 4'd13) || ((exit_x + exit_y) < 5'd20)) begin
+            $display("[FAIL] Invalid dynamic exit (%0d,%0d): must be in lower-right triangle and not (13,13)",
+                     exit_x, exit_y);
+            errors = errors + 1;
+        end
         walk_to_target(bat1_x, bat1_y);
-        walk_to_target(4'd13, 4'd13);
+        walk_to_target(exit_x, exit_y);
         @(posedge clk); #1;
         if (game_state !== VICTORY || at_exit !== 1'b1 || move_allow !== 1'b0 ||
             reveal_map !== 1'b1) begin
@@ -905,30 +920,31 @@ module tb_game_system;
         @(posedge clk); #1;
         cmd_start = 1'b0;
         @(negedge clk);
-        if (game_state !== GENERATING || level_bcd !== 36'h000000002 ||
+        if (game_state !== GENERATING || level_bcd !== 8'h02 ||
             reveal_map !== 1'b0 || display_en !== 1'b0) begin
-            $display("[FAIL] START from VICTORY did not generate level 2 (state=%0d level=%0d)",
+            $display("[FAIL] START from VICTORY did not generate level 2 (state=%0d level=%02x)",
                      game_state, level_bcd);
             errors = errors + 1;
         end else begin
             $display("[PASS] VICTORY -> next-level generation and level increment verified");
         end
         wait_for_preview();
-        if (energy !== 7'd60 || battery_collected !== 3'b000) begin
+        if (energy !== 7'd90 || battery_collected !== 3'b000) begin
             $display("[FAIL] Next level did not reset game state (energy=%0d batteries=%b)",
                      energy, battery_collected);
             errors = errors + 1;
         end
         pulse_start();
-        if (game_state !== PLAYING || level_bcd !== 36'h000000002) begin
+        if (game_state !== PLAYING || level_bcd !== 8'h02) begin
             $display("[FAIL] Next level did not enter PLAYING at level 2");
             errors = errors + 1;
         end
         wait_lcd_refresh();
-        check_lcd("LEVEL: 02       ", "ENERGY: 060     ", "NEXT_LEVEL");
+        check_lcd("LEVEL: 02       ", "ENERGY: 090     ", "NEXT_LEVEL");
 
         // ---------------------------------------------------------------------
         // 11. Last-1-Energy onto Exit (13,13) Priority Test (VICTORY > GAME_OVER)
+        //     + 2-digit BCD rollover (09 -> 10) and saturation at 99
         // ---------------------------------------------------------------------
         // Carve (13,12) and (13,13) as PATH in u_prio_map
         @(negedge clk); p_carve = 1'b1; @(posedge clk); @(negedge clk); p_carve = 1'b0;
@@ -945,6 +961,48 @@ module tb_game_system;
             $display("[FAIL] Priority check: state=%0d exit=%b energy=%0d pos=(%0d,%0d)",
                      p_state, p_exit, p_energy, p_x, p_y);
             errors = errors + 1;
+        end
+
+        // Advance u_prio_fsm from level 01 -> 10 (verify per-level init_energy & BCD carry 09 -> 10)
+        for (i = 2; i <= 10; i = i + 1) begin
+            @(negedge clk); p_start = 1'b1; @(posedge clk); @(negedge clk); p_start = 1'b0;
+            repeat (3) @(posedge clk);
+            #1;
+            if ((i <= 8 && p_init_energy !== (7'd110 - i[6:0] * 7'd10)) ||
+                (i >  8 && p_init_energy !== 7'd30)) begin
+                $display("[FAIL] Level %0d init_energy mismatch: got=%0d", i, p_init_energy);
+                errors = errors + 1;
+            end
+            @(negedge clk); p_move  = 1'b1; @(posedge clk); @(negedge clk); p_move  = 1'b0;
+            @(posedge clk); #1;
+        end
+        if (p_level_bcd !== 8'h10 || p_state !== VICTORY || p_init_energy !== 7'd30) begin
+            $display("[FAIL] Level BCD rollover 09->10 failed: level=%02x state=%0d init_e=%0d",
+                     p_level_bcd, p_state, p_init_energy);
+            errors = errors + 1;
+        end else begin
+            $display("[PASS] Per-level init_energy (100->90->...->30 floor) & BCD rollover 01->10 verified");
+        end
+
+        // Advance u_prio_fsm from level 10 -> 99 and verify saturation at 99
+        repeat (89) begin
+            @(negedge clk); p_start = 1'b1; @(posedge clk); @(negedge clk); p_start = 1'b0;
+            repeat (3) @(posedge clk);
+            @(negedge clk); p_move  = 1'b1; @(posedge clk); @(negedge clk); p_move  = 1'b0;
+            @(posedge clk); #1;
+        end
+        if (p_level_bcd !== 8'h99 || p_state !== VICTORY) begin
+            $display("[FAIL] Level BCD did not reach 99: level=%02x state=%0d", p_level_bcd, p_state);
+            errors = errors + 1;
+        end
+        // One more victory + next level should saturate at 99 while still entering PLAYING
+        @(negedge clk); p_start = 1'b1; @(posedge clk); @(negedge clk); p_start = 1'b0;
+        repeat (3) @(posedge clk); #1;
+        if (p_level_bcd !== 8'h99 || p_state !== PLAYING) begin
+            $display("[FAIL] Level BCD saturation at 99 failed: level=%02x state=%0d", p_level_bcd, p_state);
+            errors = errors + 1;
+        end else begin
+            $display("[PASS] Level BCD saturation at 99 verified (level=%02x, still playable)", p_level_bcd);
         end
 
         // ---------------------------------------------------------------------

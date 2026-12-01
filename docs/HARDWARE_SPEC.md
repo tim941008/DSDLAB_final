@@ -1,7 +1,7 @@
 # Hardware Specification — THE LAST LIGHT（最後一盞燈）
 
 > [!NOTE]
-> 本文件已依據 **SMIMS VLA-USB Hardware Installation Manual v3.10** 與 **數位系統設計實習 Lecture 9 簡報** 更新已確認規格；仍待確認之細節維持標示 **TBD**，不作猜測。
+> 本文件依據 **SMIMS VLA-USB Hardware Installation Manual v3.10** 與 **數位系統設計實習 Lecture 9 簡報** 彙整，所有關鍵硬體與 VeriInstrument 元件規格皆已確認並鎖定於 [rtl/main.qsf](../rtl/main.qsf)。
 
 ---
 
@@ -52,5 +52,5 @@
 | 項目 | 狀態 / 規格 |
 |---|---|
 | 可用輸入通道 | VeriInstrument 提供最多 54 組虛擬輸入（`input0`..`input53`）；板載另提供 2 顆實體按鈕 `BT0` (`PIN_132`)、`BT1` (`PIN_133`)（皆為 Low Active） |
-| 本專題按鈕配置 | 至少需 4 方向鍵（UP/DOWN/LEFT/RIGHT）+ 系統鍵（START/PAUSE/RESET） |
+| 本專題按鈕配置 | **已確認共 7 顆獨立按鈕**：4 方向鍵（`up`/`down`/`left`/`right`）+ 3 系統鍵（`start`/`pause`/`rst`），對應 `input0, 1, 3`–`7`（`input2` 保留） |
 | 按鈕來源與有效極性 | **Active-High（按下為 `1`）**（VeriInstrument 虛擬按鈕透過 `input0..53`）（已確認） |

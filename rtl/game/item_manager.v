@@ -2,8 +2,8 @@
 // =============================================================================
 // Module: item_manager
 // Description:
-//   Manages 3 dynamically placed batteries (from maze_generator) and 1 fixed
-//   exit at (EXIT_X, EXIT_Y) = (13, 13) in the 16x16 maze.
+//   Manages 3 dynamically placed batteries and 1 dynamically placed exit
+//   (from maze_generator) in the 16x16 maze.
 //   Provides:
 //     - Combinational `battery_pickup_now` when `item_en && step_valid` lands
 //       on an uncollected battery (aligned with energy_manager single-cycle math)
@@ -14,10 +14,7 @@
 //       bit[15] = x=0 .. bit[0] = x=15 (`16'h8000 >> x`).
 // Standard: Verilog-2001
 // =============================================================================
-module item_manager #(
-    parameter [3:0] EXIT_X = 4'd13,
-    parameter [3:0] EXIT_Y = 4'd13
-) (
+module item_manager (
     input  wire        clk,
     input  wire        rst,
     input  wire        game_init,
@@ -33,6 +30,8 @@ module item_manager #(
     input  wire [3:0]  bat1_y,
     input  wire [3:0]  bat2_x,
     input  wire [3:0]  bat2_y,
+    input  wire [3:0]  exit_x,
+    input  wire [3:0]  exit_y,
     input  wire [3:0]  scan_row,
     output reg  [2:0]  battery_collected,
     output wire        battery_pickup_now,
@@ -52,8 +51,8 @@ module item_manager #(
     assign hit_bat2 = (!battery_collected[2]) && (next_x == bat2_x) && (next_y == bat2_y);
 
     assign battery_pickup_now = item_en && step_valid && (hit_bat0 || hit_bat1 || hit_bat2);
-    assign at_exit            = (player_x == EXIT_X) && (player_y == EXIT_Y);
-    assign next_at_exit       = item_en && step_valid && (next_x == EXIT_X) && (next_y == EXIT_Y);
+    assign at_exit            = (player_x == exit_x) && (player_y == exit_y);
+    assign next_at_exit       = item_en && step_valid && (next_x == exit_x) && (next_y == exit_y);
 
     // Synchronous battery collection state + 1-cycle pickup pulse
     always @(posedge clk or posedge rst) begin
@@ -91,8 +90,8 @@ module item_manager #(
             bat_row_mask = bat_row_mask | (16'h8000 >> bat2_x);
         end
 
-        if (scan_row == EXIT_Y) begin
-            exit_row_mask = (16'h8000 >> EXIT_X);
+        if (scan_row == exit_y) begin
+            exit_row_mask = (16'h8000 >> exit_x);
         end
     end
 

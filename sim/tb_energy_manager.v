@@ -147,10 +147,7 @@ module tb_energy_manager;
         .explored_row_out (explored_row)
     );
 
-    item_manager #(
-        .EXIT_X (4'd14),
-        .EXIT_Y (4'd14)
-    ) u_item (
+    item_manager u_item (
         .clk                  (clk),
         .rst                  (rst),
         .game_init            (game_init),
@@ -166,6 +163,8 @@ module tb_energy_manager;
         .bat1_y               (4'd9),
         .bat2_x               (4'd1),
         .bat2_y               (4'd13),
+        .exit_x               (4'd14),
+        .exit_y               (4'd14),
         .scan_row             (scan_row),
         .battery_collected    (battery_collected),
         .battery_pickup_now   (battery_pickup_now),
@@ -176,10 +175,13 @@ module tb_energy_manager;
         .exit_row_mask        (exit_row_mask)
     );
 
-    energy_manager u_energy (
+    energy_manager #(
+        .INIT_ENERGY (7'd60)
+    ) u_energy (
         .clk                (clk),
         .rst                (rst),
         .game_init          (game_init),
+        .init_energy        (7'd60),
         .energy_en          (1'b1),
         .step_valid         (step_valid),
         .battery_pickup_now (battery_pickup_now),
@@ -206,21 +208,21 @@ module tb_energy_manager;
 
     // Case 6: Saturation (INIT_ENERGY = 90)
     energy_manager #(.INIT_ENERGY(7'd90)) u_energy_sat (
-        .clk(clk), .rst(rst), .game_init(game_init), .energy_en(1'b1),
+        .clk(clk), .rst(rst), .game_init(game_init), .init_energy(7'd90), .energy_en(1'b1),
         .step_valid(sat_step), .battery_pickup_now(sat_bat),
         .energy(energy_sat), .out_of_energy(ooe_sat), .low_energy(low_sat)
     );
 
     // Case 7: Lifesaver (INIT_ENERGY = 1)
     energy_manager #(.INIT_ENERGY(7'd1)) u_energy_life (
-        .clk(clk), .rst(rst), .game_init(game_init), .energy_en(1'b1),
+        .clk(clk), .rst(rst), .game_init(game_init), .init_energy(7'd1), .energy_en(1'b1),
         .step_valid(life_step), .battery_pickup_now(life_bat),
         .energy(energy_life), .out_of_energy(ooe_life), .low_energy(low_life)
     );
 
     // Case 8b: Forced underflow protection (INIT_ENERGY = 0)
     energy_manager #(.INIT_ENERGY(7'd0)) u_energy_zero (
-        .clk(clk), .rst(rst), .game_init(game_init), .energy_en(1'b1),
+        .clk(clk), .rst(rst), .game_init(game_init), .init_energy(7'd0), .energy_en(1'b1),
         .step_valid(zero_step), .battery_pickup_now(1'b0),
         .energy(energy_zero), .out_of_energy(ooe_zero), .low_energy(low_zero)
     );

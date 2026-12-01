@@ -69,7 +69,8 @@ module main #(
     wire        explore_en;
     wire        item_en;
     wire        energy_en;
-    wire [35:0] level_bcd;
+    wire [7:0]  level_bcd;
+    wire [6:0]  init_energy;
     wire        reveal_map;
     wire        display_en;
 
@@ -88,6 +89,8 @@ module main #(
     wire [3:0]  bat1_y;
     wire [3:0]  bat2_x;
     wire [3:0]  bat2_y;
+    wire [3:0]  exit_x;
+    wire [3:0]  exit_y;
 
     wire [3:0]  player_x;
     wire [3:0]  player_y;
@@ -188,6 +191,7 @@ module main #(
         .item_en       (item_en),
         .energy_en     (energy_en),
         .level_bcd     (level_bcd),
+        .init_energy   (init_energy),
         .reveal_map    (reveal_map),
         .display_en    (display_en)
     );
@@ -211,7 +215,9 @@ module main #(
         .bat1_x         (bat1_x),
         .bat1_y         (bat1_y),
         .bat2_x         (bat2_x),
-        .bat2_y         (bat2_y)
+        .bat2_y         (bat2_y),
+        .exit_x         (exit_x),
+        .exit_y         (exit_y)
     );
 
     map_manager u_map_manager (
@@ -293,6 +299,8 @@ module main #(
         .bat1_y               (bat1_y),
         .bat2_x               (bat2_x),
         .bat2_y               (bat2_y),
+        .exit_x               (exit_x),
+        .exit_y               (exit_y),
         .scan_row             (scan_row),
         .battery_collected    (battery_collected),
         .battery_pickup_now   (battery_pickup_now),
@@ -307,6 +315,7 @@ module main #(
         .clk                (CLOCK_50),
         .rst                (rst_sync_w),
         .game_init          (game_init),
+        .init_energy        (init_energy),
         .energy_en          (energy_en),
         .step_valid         (step_valid),
         .battery_pickup_now (battery_pickup_now),

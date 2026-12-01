@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > 腳位編號依據 **SMIMS VLA-USB Hardware Installation Manual v3.10（Section 5. FPGA Pin Table）** 整理。
-> 確切的邏輯訊號對 `input0..53` / `output0..53` 對應，將於確認 `16x16 Matrix LED` 腳位順序、按鈕配置與 FPGA 晶片型號後鎖定並產生 `.qsf`。
+> 本專題之所有邏輯訊號、FPGA 型號（`EP1C6Q240C8`）與腳位配置均已鎖定並同步寫入 [rtl/main.qsf](../rtl/main.qsf)。
 
 ---
 
@@ -41,7 +41,7 @@
 
 ## 3. VLA-USB 虛擬輸出腳位表（`output0`–`output53`，連接 PC / VeriInstrument）
 
-預計資源評估：`16x16 Matrix LED`（預計 32 bits）+ `Text LCD display`（已確認 12 bits）= **44 outputs** ≤ 54 outputs（充裕）。
+實際資源使用：`16x16 Matrix LED`（32 bits）+ `Text LCD display`（12 bits）= **44 outputs** ≤ 54 outputs（剩餘 10 組可用）。
 
 | 通道 | FPGA 腳位 | 通道 | FPGA 腳位 | 通道 | FPGA 腳位 |
 |---|---|---|---|---|---|
@@ -119,7 +119,7 @@
 | | INPUT | | `pause` | `input1` (`PIN_225`) | 暫停 / 繼續（Active-High） |
 | | INPUT | | `right` | `input3` (`PIN_223`) | 向右移動（Active-High） |
 | | INPUT | | `rst` | `input4` (`PIN_222`) | 硬體重置 / 重新開始（任何狀態皆回 `TITLE`） |
-| | INPUT | | `start` | `input5` (`PIN_219`) | 開始 / 繼續（Active-High） |
+| | INPUT | | `start` | `input5` (`PIN_219`) | 開始 / 略過提示 / 繼續 / 下一關（Active-High） |
 | | INPUT | | `up` | `input6` (`PIN_218`) | 向上移動（Active-High） |
 | | INPUT | | `down` | `input7` (`PIN_217`) | 向下移動（Active-High） |
 | **Matrix LED 16x16** | OUTPUT | 32 | `M_C[0..15]`, `M_R[0..15]` | `output0`–`output31` | `output0..15` 接 `M_C[0..15]`（Col），`output16..31` 接 `M_R[0..15]`（Row） |

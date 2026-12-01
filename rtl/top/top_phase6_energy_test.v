@@ -197,10 +197,7 @@ module top_phase6_energy_test #(
         .explored_row_out (explored_row)
     );
 
-    item_manager #(
-        .EXIT_X (4'd14),
-        .EXIT_Y (4'd14)
-    ) u_item_manager (
+    item_manager u_item_manager (
         .clk                  (CLOCK_50),
         .rst                  (rst_sync_w),
         .game_init            (cmd_restart),
@@ -216,6 +213,8 @@ module top_phase6_energy_test #(
         .bat1_y               (4'd9),
         .bat2_x               (4'd1),
         .bat2_y               (4'd13),
+        .exit_x               (4'd14),
+        .exit_y               (4'd14),
         .scan_row             (scan_row),
         .battery_collected    (battery_collected),
         .battery_pickup_now   (battery_pickup_now),
@@ -226,10 +225,13 @@ module top_phase6_energy_test #(
         .exit_row_mask        (exit_row_mask)
     );
 
-    energy_manager u_energy_manager (
+    energy_manager #(
+        .INIT_ENERGY (7'd60)
+    ) u_energy_manager (
         .clk                (CLOCK_50),
         .rst                (rst_sync_w),
         .game_init          (cmd_restart),
+        .init_energy        (7'd60),
         .energy_en          (1'b1),
         .step_valid         (step_valid),
         .battery_pickup_now (battery_pickup_now),

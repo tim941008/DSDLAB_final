@@ -46,7 +46,8 @@ module game_fsm #(
     output wire       explore_en,
     output wire       item_en,
     output wire       energy_en,
-    output reg [35:0] level_bcd,
+    output reg  [7:0] level_bcd,
+    output reg  [6:0] init_energy,
     output wire       reveal_map,
     output wire       display_en
 );
@@ -59,31 +60,9 @@ module game_fsm #(
     localparam [2:0] GENERATING = 3'd5;
     localparam [2:0] PREVIEW    = 3'd6;
 
-    localparam [35:0] MAX_LEVEL_BCD = 36'h999999999;
+    localparam [7:0] MAX_LEVEL_BCD = 8'h99;
 
     reg [7:0] preview_cnt;
-
-    function [35:0] increment_level_bcd;
-        input [35:0] value;
-        reg carry;
-        reg [3:0] digit;
-        integer i;
-        begin
-            increment_level_bcd = value;
-            carry = 1'b1;
-            for (i = 0; i < 9; i = i + 1) begin
-                digit = value[i*4 +: 4];
-                if (carry) begin
-                    if (digit == 4'd9) begin
-                        increment_level_bcd[i*4 +: 4] = 4'd0;
-                    end else begin
-                        increment_level_bcd[i*4 +: 4] = digit + 4'd1;
-                        carry = 1'b0;
-                    end
-                end
-            end
-        end
-    endfunction
 
     // 1-cycle trigger pulses aligned with state transitions
     assign gen_start = (((game_state == TITLE) || (game_state == VICTORY)) &&
@@ -95,7 +74,7 @@ module game_fsm #(
         if (rst) begin
             game_state  <= TITLE;
             preview_cnt <= 8'd0;
-            level_bcd   <= 36'h000000001;
+            level_bcd   <= 8'h01;
         end else begin
             case (game_state)
                 TITLE: begin
@@ -150,19 +129,23 @@ module game_fsm #(
                 GAME_OVER: begin
                     if (cmd_restart) begin
                         game_state <= TITLE;
-                        level_bcd  <= 36'h000000001;
+                        level_bcd  <= 8'h01;
                     end
                 end
 
                 VICTORY: begin
                     if (cmd_restart) begin
                         game_state <= TITLE;
-                        level_bcd  <= 36'h000000001;
+                        level_bcd  <= 8'h01;
                     end else if (cmd_start) begin
                         game_state  <= GENERATING;
                         preview_cnt <= 8'd0;
                         if (level_bcd != MAX_LEVEL_BCD) begin
-                            level_bcd <= increment_level_bcd(level_bcd);
+                            if (level_bcd[3:0] == 4'd9) begin
+                                level_bcd <= {level_bcd[7:4] + 4'd1, 4'd0};
+                            end else begin
+                                level_bcd <= {level_bcd[7:4], level_bcd[3:0] + 4'd1};
+                            end
                         end
                     end
                 end
@@ -183,5 +166,26 @@ module game_fsm #(
     assign energy_en    = is_playing;
     assign reveal_map   = (game_state == GAME_OVER) || (game_state == VICTORY);
     assign display_en   = (game_state != TITLE) && (game_state != GENERATING);
+
+    // Per-level starting energy: Level 01 = 100, -10 per level, floored at 30
+    // (restarting to TITLE immediately restores Level 01 starting energy 100)
+    always @(*) begin
+        if (((game_state == GAME_OVER) || (game_state == VICTORY)) && cmd_restart) begin
+            init_energy = 7'd100;
+        end else if (level_bcd[7:4] != 4'd0) begin
+            init_energy = 7'd30;
+        end else begin
+            case (level_bcd[3:0])
+                4'd1:    init_energy = 7'd100;
+                4'd2:    init_energy = 7'd90;
+                4'd3:    init_energy = 7'd80;
+                4'd4:    init_energy = 7'd70;
+                4'd5:    init_energy = 7'd60;
+                4'd6:    init_energy = 7'd50;
+                4'd7:    init_energy = 7'd40;
+                default: init_energy = 7'd30;
+            endcase
+        end
+    end
 
 endmodule
