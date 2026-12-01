@@ -63,7 +63,9 @@
   - `PLAYING → PAUSE`：`cmd_pause`；`PAUSE → PLAYING`：`cmd_pause || cmd_start`
   - `PLAYING → VICTORY`：`at_exit`（**優先權高於 `out_of_energy`**）
   - `PLAYING → GAME_OVER`：`!at_exit && out_of_energy`
-  - `GAME_OVER / VICTORY → TITLE`：`cmd_restart`（同步產生 1-cycle `game_init`）
+  - `VICTORY → GENERATING`：`cmd_start`（關卡加一並同步產生 1-cycle `gen_start`）
+  - `GAME_OVER → TITLE` / `VICTORY → TITLE`：`cmd_restart`（同步產生 1-cycle `game_init`，關卡重置為 1）
+- **關卡計數**：`level_bcd[35:0]` 以 9 位 packed BCD 從 1 開始；勝利後 START 遞增，新關卡在 `gen_done` 時重置遊戲狀態。關卡生成無上限，LCD 顯示計數上限為 `999,999,999`。
 - **控制輸出**：`gen_start`, `game_init`, `preview_mode = (game_state == PREVIEW)`, `reveal_map = (game_state == GAME_OVER || game_state == VICTORY)`, `is_playing`, `move_allow = is_playing && !out_of_energy && !at_exit`, `explore_en = is_playing`, `item_en = is_playing`, `energy_en = is_playing`, `display_en = (game_state != TITLE) && (game_state != GENERATING)`。
 
 ### 3.2 `maze_generator.v`（硬體即時隨機迷宮生成器）
@@ -152,5 +154,5 @@
 ### 4.4 `lcd_controller.v`（VeriInstrument 12-bit 2×16 Text LCD，共 9 組畫面）
 - **責任**：驅動 SMIMS VeriInstrument 12-bit 並列 `Text LCD display`（非 HD44780，禁止送出 `0x38`/`0x0C` 或標準 ASCII）。
 - **介面（12-bit）**：`lcd_db[7:0]`（`ASCII - 8'h20`）、`lcd_rs`（`0`=Cmd, `1`=Data）、`lcd_rw`（固定 `1'b0`）、`lcd_en`（`1→0` 負緣鎖存）、`lcd_rst`（`1`=清畫面並歸位）。
-- **抗閃爍刷新機制**：僅於 Reset 或顯示狀態/內容變動（Dirty Flag 涵蓋全部 3-bit `game_state` + `refresh_pending`）時，由 `ce_lcd` 執行一次完整刷新：`lcd_rst` 1 拍 → 指令 `0xFC`（隱藏游標）→ 依序寫入 `char_idx = 0..31`（每筆 `lcd_en = 1 → 0` 兩拍），其餘時間閒置。
-- **全部 9 組畫面定稿**：`TITLE`、`GENERATING`（`GENERATING MAZE / PLEASE WAIT...`）、`PREVIEW`（`BATTERY PREVIEW / MEMORIZE SPOTS!`）、`PLAYING`（含三位數能源）、`BATTERY FOUND! / ENERGY +20`（1.5 秒）、`WARNING! / LOW ENERGY`（低能源每 2 秒交替）、`PAUSED / PRESS RESUME`、`LEVEL CLEAR! / THE LIGHT LIVES`、`OUT OF ENERGY! / GAME OVER`。
+- **抗閃爍刷新機制**：僅於 Reset 或顯示狀態/內容變動（Dirty Flag 涵蓋 `game_state`、`level_bcd`、能源及事件橫幅 + `refresh_pending`）時，由 `ce_lcd` 執行一次完整刷新：`lcd_rst` 1 拍 → 指令 `0xFC`（隱藏游標）→ 依序寫入 `char_idx = 0..31`（每筆 `lcd_en = 1 → 0` 兩拍），其餘時間閒置。
+- **全部 9 組畫面定稿**：`TITLE`、`GENERATING`（`GENERATING MAZE / PLEASE WAIT...`）、`PREVIEW`（`BATTERY PREVIEW / MEMORIZE SPOTS!`）、`PLAYING`（動態關卡號與三位數能源）、`BATTERY FOUND! / ENERGY +20`（1.5 秒）、`WARNING! / LOW ENERGY`（低能源每 2 秒交替）、`PAUSED / PRESS RESUME`、`LEVEL CLEAR! / PRESS START NEXT`、`OUT OF ENERGY! / GAME OVER`。

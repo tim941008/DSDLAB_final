@@ -42,12 +42,13 @@
 - [ ] 電池與出口皆位於可通行格（非牆壁），出口到達時拉高 `exit_reached`。
 
 ### 2.5 Full Game System (`tb_game_system.v` — Phase 7 & 8)
-- [ ] `TITLE` → `PLAYING`（按下 START）。
+- [ ] `TITLE` → `GENERATING` → `PREVIEW` → `PLAYING`（按下 START 並略過提示）。
 - [ ] `PLAYING` → `PAUSE` → `PLAYING`（暫停期間移動與能源凍結）。
 - [ ] `PLAYING` → `GAME_OVER`（能源歸零後停止移動與能源變化）。
 - [ ] `PLAYING` → `VICTORY`（抵達出口後停止正常操作）。
-- [ ] `GAME_OVER` / `VICTORY` → `TITLE`（重新開始後所有狀態正確初始化）。
-- [ ] `GAME_OVER` / `VICTORY` 停留時完整揭露迷宮，直到重新開始。
+- [ ] `GAME_OVER` 停留時完整揭露迷宮；按下 RST 回到 TITLE 並重置關卡。
+- [ ] `VICTORY` 停留時完整揭露迷宮；按下 START 生成新迷宮並使關卡遞增。
+- [ ] 下一關初始化玩家、能源、探索與電池；LCD 顯示新關卡號。
 - [ ] `map_renderer` 顯示規則驗證：
   - 未探索區域即使有電池、出口或牆壁皆強制輸出 `0`（OFF）。
   - 結束狀態忽略迷霧，顯示完整迷宮與剩餘物件。

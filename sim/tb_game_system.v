@@ -6,7 +6,7 @@
 //     1. Full 7-state FSM path:
 //        TITLE -> GENERATING -> PREVIEW -> PLAYING -> PAUSE -> PLAYING ->
 //        GAME_OVER -> TITLE -> GENERATING -> PREVIEW (early skip via cmd_start)
-//        -> PLAYING -> VICTORY -> TITLE
+//        -> PLAYING -> VICTORY -> GENERATING -> PREVIEW -> PLAYING
 //     2. PREVIEW state verification:
 //        - move_allow == 0, explore_en == 0, item_en == 0, energy_en == 0
 //        - LED map_renderer displays ONLY Start (1,1) solid ON and 3 random
@@ -60,6 +60,7 @@ module tb_game_system;
     wire       explore_en;
     wire       item_en;
     wire       energy_en;
+    wire [35:0] level_bcd;
     wire       reveal_map;
     wire       display_en;
 
@@ -132,6 +133,7 @@ module tb_game_system;
         .explore_en    (explore_en),
         .item_en       (item_en),
         .energy_en     (energy_en),
+        .level_bcd     (level_bcd),
         .reveal_map    (reveal_map),
         .display_en    (display_en)
     );
@@ -286,6 +288,7 @@ module tb_game_system;
         .ce_lcd               (ce_lcd),
         .ce_anim              (ce_anim),
         .game_state           (game_state),
+        .level_bcd            (level_bcd),
         .energy               (energy),
         .low_energy           (low_energy),
         .battery_picked_pulse (battery_picked_pulse),
@@ -313,6 +316,7 @@ module tb_game_system;
     wire        p_en_en;
     wire        p_reveal_map;
     wire        p_disp_en;
+    wire [35:0] p_level_bcd;
     wire [3:0]  p_x, p_y, p_cx, p_cy, p_nx, p_ny;
     wire        p_oob, p_wall, p_step;
     wire [2:0]  p_bat_col;
@@ -327,7 +331,8 @@ module tb_game_system;
         .game_state(p_state), .gen_start(p_gen_start), .game_init(p_init),
         .preview_mode(p_prev), .is_playing(p_is_play),
         .move_allow(p_allow), .explore_en(p_exp_en), .item_en(p_item_en),
-        .energy_en(p_en_en), .reveal_map(p_reveal_map), .display_en(p_disp_en)
+        .energy_en(p_en_en), .level_bcd(p_level_bcd),
+        .reveal_map(p_reveal_map), .display_en(p_disp_en)
     );
     map_manager u_prio_map (
         .clk(clk), .rst(rst), .clear_all(1'b0),
@@ -856,6 +861,7 @@ module tb_game_system;
         pulse_restart();
         wait_lcd_refresh();
         if (game_state !== TITLE || energy !== 7'd60 || battery_collected !== 3'b000 ||
+            level_bcd !== 36'h000000001 ||
             reveal_map !== 1'b0 || display_en !== 1'b0) begin
             $display("[FAIL] RESTART from GAME_OVER failed");
             errors = errors + 1;
@@ -888,17 +894,38 @@ module tb_game_system;
             errors = errors + 1;
         end
         wait_lcd_refresh();
-        check_lcd("LEVEL CLEAR!    ", "THE LIGHT LIVES ", "VICTORY");
+        check_lcd("LEVEL CLEAR!    ", "PRESS START NEXT", "VICTORY");
         $display("[PASS] VICTORY reveals the complete maze");
 
-        pulse_restart();
+        @(negedge clk); cmd_start = 1'b1; #1;
+        if (gen_start !== 1'b1) begin
+            $display("[FAIL] START in VICTORY did not trigger maze generation");
+            errors = errors + 1;
+        end
         @(posedge clk); #1;
-        if (game_state !== TITLE || reveal_map !== 1'b0 || display_en !== 1'b0) begin
-            $display("[FAIL] RESTART from VICTORY failed");
+        cmd_start = 1'b0;
+        @(negedge clk);
+        if (game_state !== GENERATING || level_bcd !== 36'h000000002 ||
+            reveal_map !== 1'b0 || display_en !== 1'b0) begin
+            $display("[FAIL] START from VICTORY did not generate level 2 (state=%0d level=%0d)",
+                     game_state, level_bcd);
             errors = errors + 1;
         end else begin
-            $display("[PASS] Full 7-state FSM path verified");
+            $display("[PASS] VICTORY -> next-level generation and level increment verified");
         end
+        wait_for_preview();
+        if (energy !== 7'd60 || battery_collected !== 3'b000) begin
+            $display("[FAIL] Next level did not reset game state (energy=%0d batteries=%b)",
+                     energy, battery_collected);
+            errors = errors + 1;
+        end
+        pulse_start();
+        if (game_state !== PLAYING || level_bcd !== 36'h000000002) begin
+            $display("[FAIL] Next level did not enter PLAYING at level 2");
+            errors = errors + 1;
+        end
+        wait_lcd_refresh();
+        check_lcd("LEVEL: 02       ", "ENERGY: 060     ", "NEXT_LEVEL");
 
         // ---------------------------------------------------------------------
         // 11. Last-1-Energy onto Exit (13,13) Priority Test (VICTORY > GAME_OVER)

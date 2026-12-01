@@ -46,15 +46,17 @@
 | 標題畫面 | `THE LAST LIGHT` | `PRESS START` | 開機或重置後 |
 | 生成迷宮中 | `GENERATING MAZE` | `PLEASE WAIT...` | 按下 `START` 後約 0.11 秒 |
 | 電池預先提示 | `BATTERY PREVIEW` | `MEMORIZE SPOTS!` | 開局 2.0 秒提示（按 `START` 可略過） |
-| 遊玩中 | `LEVEL: 01` | `ENERGY: 060` | 即時更新能源（`000`–`100`） |
+| 遊玩中 | `LEVEL: 01` | `ENERGY: 060` | 關卡號隨勝利遞增；能源即時更新（`000`–`100`） |
 | 拾取電池 | `BATTERY FOUND!` | `ENERGY +20` | 拾取電池時彈出約 **1.5 秒** |
 | 低電量警告 | `WARNING!` | `LOW ENERGY` | 能源 `≤ 15` 時與一般畫面每 **2 秒**交替 |
 | 暫停中 | `PAUSED` | `PRESS RESUME` | 按下暫停鍵時凍結畫面與能源 |
-| 過關勝利 | `LEVEL CLEAR!` | `THE LIGHT LIVES` | 抵達出口 `(13, 13)` |
+| 過關勝利 | `LEVEL CLEAR!` | `PRESS START NEXT` | 抵達出口 `(13, 13)` 後按 `START` 生成下一關 |
 | 能源耗盡 | `OUT OF ENERGY!` | `GAME OVER` | 能源歸零且未抵達出口 |
 
 ### 2.5 完整七狀態遊戲流程（FSM）與勝負判定
 - **七種遊戲狀態**：`TITLE`（標題）→ `GENERATING`（生成迷宮）→ `PREVIEW`（電池提示）→ `PLAYING`（遊玩中）↔ `PAUSE`（暫停）→ `VICTORY`（勝利）或 `GAME_OVER`（失敗）。
+- 勝利後按 `START` 會直接生成下一關並遞增關卡號；失敗後按 `RST` 回到標題，重新開始時回到第 1 關。
+- 關卡生成無上限；LCD 關卡數字最多顯示至 `999,999,999`，之後仍可繼續遊玩新關卡。
 - **勝利優先權**：若玩家用最後 1 點能源踏上出口 `(13, 13)`，系統嚴格優先判定 **VICTORY** 而非 `GAME_OVER`。
 - **防彈跳按鍵控制**：所有按鍵皆具備硬體同步與防彈跳（Debounce）機制，按壓一次精準觸發單一步驟，長按不會連發暴衝。
 
@@ -67,7 +69,7 @@
 | 按鍵 | 功能說明 |
 |---|---|
 | `UP` / `DOWN` / `LEFT` / `RIGHT` | 控制玩家上、下、左、右移動 1 格（不支援斜向移動） |
-| `START` | 在 `TITLE` 畫面開始遊戲；或在 `PAUSE` 狀態恢復遊玩 |
+| `START` | 在 `TITLE` 畫面開始遊戲、`PAUSE` 狀態恢復遊玩，或勝利後開始下一關 |
 | `PAUSE` | 在 `PLAYING` 狀態暫停遊戲；再次按下即可恢復遊玩 |
 | `RST` | 系統重置 / 重新開始：任何狀態（含 `VICTORY` / `GAME_OVER`）按下皆回到 `TITLE`，重置地圖探索、能源、電池與玩家位置 |
 

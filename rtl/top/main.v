@@ -69,6 +69,7 @@ module main #(
     wire        explore_en;
     wire        item_en;
     wire        energy_en;
+    wire [35:0] level_bcd;
     wire        reveal_map;
     wire        display_en;
 
@@ -186,6 +187,7 @@ module main #(
         .explore_en    (explore_en),
         .item_en       (item_en),
         .energy_en     (energy_en),
+        .level_bcd     (level_bcd),
         .reveal_map    (reveal_map),
         .display_en    (display_en)
     );
@@ -365,6 +367,7 @@ module main #(
         .ce_lcd               (en_lcd),
         .ce_anim              (en_anim),
         .game_state           (game_state),
+        .level_bcd            (level_bcd),
         .energy               (energy),
         .low_energy           (low_energy),
         .battery_picked_pulse (battery_picked_pulse),

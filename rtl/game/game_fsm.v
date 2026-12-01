@@ -16,12 +16,13 @@
 //     - TITLE -> GENERATING        : cmd_start (asserts 1-cycle gen_start)
 //     - GENERATING -> PREVIEW      : gen_done  (asserts 1-cycle game_init)
 //     - PREVIEW -> PLAYING         : cmd_start OR PREVIEW_TICKS of ce_anim
+//     - VICTORY -> GENERATING      : cmd_start (advances level and generates next maze)
 //     - PLAYING -> VICTORY         : at_exit (takes priority over out_of_energy!)
 //     - PLAYING -> GAME_OVER       : !at_exit && out_of_energy
 //     - PLAYING -> PAUSE           : cmd_pause
 //     - PAUSE -> PLAYING           : cmd_pause || cmd_start
 //     - GAME_OVER/VICTORY -> TITLE : cmd_restart (asserts 1-cycle game_init)
-//     - GAME_OVER/VICTORY          : reveal the complete maze until restart
+//     - GAME_OVER/VICTORY          : reveal the complete maze until restart/next level
 // Standard: Verilog-2001
 // =============================================================================
 module game_fsm #(
@@ -45,6 +46,7 @@ module game_fsm #(
     output wire       explore_en,
     output wire       item_en,
     output wire       energy_en,
+    output reg [35:0] level_bcd,
     output wire       reveal_map,
     output wire       display_en
 );
@@ -57,10 +59,35 @@ module game_fsm #(
     localparam [2:0] GENERATING = 3'd5;
     localparam [2:0] PREVIEW    = 3'd6;
 
+    localparam [35:0] MAX_LEVEL_BCD = 36'h999999999;
+
     reg [7:0] preview_cnt;
 
+    function [35:0] increment_level_bcd;
+        input [35:0] value;
+        reg carry;
+        reg [3:0] digit;
+        integer i;
+        begin
+            increment_level_bcd = value;
+            carry = 1'b1;
+            for (i = 0; i < 9; i = i + 1) begin
+                digit = value[i*4 +: 4];
+                if (carry) begin
+                    if (digit == 4'd9) begin
+                        increment_level_bcd[i*4 +: 4] = 4'd0;
+                    end else begin
+                        increment_level_bcd[i*4 +: 4] = digit + 4'd1;
+                        carry = 1'b0;
+                    end
+                end
+            end
+        end
+    endfunction
+
     // 1-cycle trigger pulses aligned with state transitions
-    assign gen_start = (game_state == TITLE) && cmd_start;
+    assign gen_start = (((game_state == TITLE) || (game_state == VICTORY)) &&
+                        cmd_start && !cmd_restart);
     assign game_init = ((game_state == GENERATING) && gen_done) ||
                        (((game_state == GAME_OVER) || (game_state == VICTORY)) && cmd_restart);
 
@@ -68,6 +95,7 @@ module game_fsm #(
         if (rst) begin
             game_state  <= TITLE;
             preview_cnt <= 8'd0;
+            level_bcd   <= 36'h000000001;
         end else begin
             case (game_state)
                 TITLE: begin
@@ -122,12 +150,20 @@ module game_fsm #(
                 GAME_OVER: begin
                     if (cmd_restart) begin
                         game_state <= TITLE;
+                        level_bcd  <= 36'h000000001;
                     end
                 end
 
                 VICTORY: begin
                     if (cmd_restart) begin
                         game_state <= TITLE;
+                        level_bcd  <= 36'h000000001;
+                    end else if (cmd_start) begin
+                        game_state  <= GENERATING;
+                        preview_cnt <= 8'd0;
+                        if (level_bcd != MAX_LEVEL_BCD) begin
+                            level_bcd <= increment_level_bcd(level_bcd);
+                        end
                     end
                 end
 

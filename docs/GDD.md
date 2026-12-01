@@ -85,7 +85,7 @@
 | `PLAYING` | `3'd1` | 正常探索遊玩中 |
 | `PAUSE` | `3'd2` | 暫停，停止移動與能源變化 |
 | `GAME_OVER` | `3'd3` | 能源歸零，停止操作並顯示完整迷宮，等待重開 |
-| `VICTORY` | `3'd4` | 抵達出口 `(13, 13)`，停止操作並顯示完整迷宮，等待重開 |
+| `VICTORY` | `3'd4` | 抵達出口 `(13, 13)`，停止操作並顯示完整迷宮，等待開始下一關 |
 | `GENERATING` | `3'd5` | 即時硬體隨機生成迷宮中（約 107 clock / ~0.11 秒），LED 全暗 |
 | `PREVIEW` | `3'd6` | 開局電池位置預先提示（預設 2.0 秒，按 `START` 可提前略過），鎖定移動 |
 
@@ -98,7 +98,9 @@
 - `PAUSE` → `PLAYING`：按下 `PAUSE` 或 `START`
 - `PLAYING` → `VICTORY`：玩家抵達出口 `(13, 13)`（優先權高於能源歸零）
 - `PLAYING` → `GAME_OVER`：能源歸零且未抵達出口
-- `GAME_OVER` / `VICTORY`：停止遊玩並揭露完整迷宮，直到玩家重新開始
+- `VICTORY` → `GENERATING`：按下 `START`，關卡加一並即時生成新迷宮；新迷宮完成後重置玩家、能源、探索與電池狀態
+- `GAME_OVER`：停止遊玩並揭露完整迷宮，等待 `RST` 回到標題；重開後關卡回到 1
+- `VICTORY`：停止遊玩並揭露完整迷宮，直到按下 `START` 開始下一關，或按下 `RST` 回到標題
 - 任何狀態（含 `GAME_OVER` / `VICTORY`）→ `TITLE`：按下 `RST`（或內部 `cmd_restart`）
 
 ---
@@ -125,7 +127,8 @@
 
 ### 7.3 結束畫面（`GAME_OVER` / `VICTORY`）
 - 關閉迷霧，完整顯示迷宮牆壁輪廓、未取得電池、出口與玩家位置。
-- 結束狀態持續顯示到重新開始；重新開始回到標題畫面，再按 `START` 生成新迷宮。
+- 結束狀態持續顯示到按鍵操作；勝利時按 `START` 生成下一關，失敗時按 `RST` 回到標題再重新開始。
+- 關卡持續生成、不設關卡上限；LCD 可顯示 1 至 999,999,999，達顯示上限後仍可繼續進入新關卡。
 
 ---
 
@@ -136,9 +139,9 @@
 | Title | `THE LAST LIGHT  ` | `PRESS START     ` | 14 / 11 字元 |
 | Generating | `GENERATING MAZE ` | `PLEASE WAIT...  ` | 15 / 14 字元（迷宮生成中） |
 | Preview | `BATTERY PREVIEW ` | `MEMORIZE SPOTS! ` | 15 / 15 字元（開局 2 秒電池提示） |
-| Playing | `LEVEL: 01       ` | `ENERGY: XXX     ` | 三位數能源即時更新（`000`–`100`） |
+| Playing | `LEVEL: 01       ` | `ENERGY: XXX     ` | 關卡號動態更新（最多 9 位數）；三位數能源即時更新（`000`–`100`） |
 | Battery Found | `BATTERY FOUND!  ` | `ENERGY +20      ` | 取得電池後顯示 1.5 秒 |
 | Low Energy Warning | `WARNING!        ` | `LOW ENERGY      ` | `energy ≤ 15` 時與一般畫面每 2 秒交替 |
 | Pause | `PAUSED          ` | `PRESS RESUME    ` | 6 / 12 字元 |
-| Victory | `LEVEL CLEAR!    ` | `THE LIGHT LIVES ` | 12 / 15 字元（最後 1 點能源踏上出口優先判定 Victory） |
+| Victory | `LEVEL CLEAR!    ` | `PRESS START NEXT` | 按下 `START` 生成下一關；最後 1 點能源踏上出口仍優先判定 Victory |
 | Game Over | `OUT OF ENERGY!  ` | `GAME OVER       ` | 14 / 9 字元 |
