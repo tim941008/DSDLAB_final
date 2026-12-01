@@ -69,6 +69,7 @@ module main #(
     wire        explore_en;
     wire        item_en;
     wire        energy_en;
+    wire        reveal_map;
     wire        display_en;
 
     wire        maze_clear_all;
@@ -185,6 +186,7 @@ module main #(
         .explore_en    (explore_en),
         .item_en       (item_en),
         .energy_en     (energy_en),
+        .reveal_map    (reveal_map),
         .display_en    (display_en)
     );
 
@@ -330,6 +332,7 @@ module main #(
         .player_x      (player_x),
         .player_y      (player_y),
         .preview_mode  (preview_mode),
+        .reveal_map    (reveal_map),
         .blink_player  (blink_player),
         .blink_battery (blink_battery),
         .blink_exit    (blink_exit),

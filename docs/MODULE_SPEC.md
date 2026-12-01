@@ -64,7 +64,7 @@
   - `PLAYING → VICTORY`：`at_exit`（**優先權高於 `out_of_energy`**）
   - `PLAYING → GAME_OVER`：`!at_exit && out_of_energy`
   - `GAME_OVER / VICTORY → TITLE`：`cmd_restart`（同步產生 1-cycle `game_init`）
-- **控制輸出**：`gen_start`, `game_init`, `preview_mode = (game_state == PREVIEW)`, `is_playing`, `move_allow = is_playing && !out_of_energy && !at_exit`, `explore_en = is_playing`, `item_en = is_playing`, `energy_en = is_playing`, `display_en = (game_state != TITLE) && (game_state != GENERATING)`。
+- **控制輸出**：`gen_start`, `game_init`, `preview_mode = (game_state == PREVIEW)`, `reveal_map = (game_state == GAME_OVER || game_state == VICTORY)`, `is_playing`, `move_allow = is_playing && !out_of_energy && !at_exit`, `explore_en = is_playing`, `item_en = is_playing`, `energy_en = is_playing`, `display_en = (game_state != TITLE) && (game_state != GENERATING)`。
 
 ### 3.2 `maze_generator.v`（硬體即時隨機迷宮生成器）
 - **責任**：於開局按下 `START` 後，在硬體內即時生成保證 100% 連通之 16×16 隨機迷宮與 3 顆無碰撞隨機電池座標。
@@ -139,11 +139,11 @@
   - 3 顆電池（`bat_row_mask`）→ `blink_player`（4 Hz 快閃，2 秒內清晰可辨）
   - 所有牆壁、走道與出口 → `1'b0`（OFF，不劇透迷宮路徑）
 - **`preview_mode == 0` 正常模式每格顯示優先順序**：
-  1. 該格未探索 → `1'b0`（OFF）
+  1. 該格未探索且 `reveal_map == 0` → `1'b0`（OFF）
   2. `(x, y) == (player_x, player_y)` → `blink_player`
   3. `(x, y)` 為未取得之電池 → `blink_battery`
   4. `(x, y) == (EXIT_X, EXIT_Y)` → `blink_exit`
-  5. 已探索地形 → `is_wall ? 1'b1 : PATH_EXPLORED_ON`（預設牆壁 ON、空地 OFF）
+  5. 地形 → `is_wall ? 1'b1 : PATH_EXPLORED_ON`（預設牆壁 ON、空地 OFF；`reveal_map` 於勝利／失敗顯示完整迷宮）
 
 ### 4.3 `led_matrix_driver.v`（Phase 1 已通過 `iverilog` 與 Web FPGA Simulator 驗證）
 - **責任**：以 16-bit 列查詢介面（輸出 `scan_row [3:0]`、輸入 `row_pixels [15:0]`）掃描驅動 16×16 單色紅色 LED Matrix。

@@ -52,6 +52,7 @@ module tb_map_manager;
     reg  [15:0] rend_explored;
     reg  [15:0] rend_bat_mask;
     reg  [15:0] rend_exit_mask;
+    reg         rend_reveal_map;
     reg         rend_blink_p;
     reg         rend_blink_b;
     reg         rend_blink_e;
@@ -142,6 +143,7 @@ module tb_map_manager;
         .player_x      (player_x),
         .player_y      (player_y),
         .preview_mode  (1'b0),
+        .reveal_map    (rend_reveal_map),
         .blink_player  (rend_blink_p),
         .blink_battery (rend_blink_b),
         .blink_exit    (rend_blink_e),
@@ -159,6 +161,7 @@ module tb_map_manager;
         .player_x      (player_x),
         .player_y      (player_y),
         .preview_mode  (1'b0),
+        .reveal_map    (rend_reveal_map),
         .blink_player  (rend_blink_p),
         .blink_battery (rend_blink_b),
         .blink_exit    (rend_blink_e),
@@ -226,6 +229,7 @@ module tb_map_manager;
         rend_explored   = 16'hFFFF;
         rend_bat_mask   = 16'h0000;
         rend_exit_mask  = 16'h0000;
+        rend_reveal_map = 1'b0;
         rend_blink_p    = 1'b1;
         rend_blink_b    = 1'b1;
         rend_blink_e    = 1'b1;
@@ -343,16 +347,33 @@ module tb_map_manager;
             errors = errors + 1;
         end
 
-        // 4c. Player takes priority over battery/exit on the same cell
+        // 4c. Terminal reveal shows the complete maze despite an unexplored row.
+        rend_explored   = 16'h0000;
+        rend_reveal_map = 1'b1;
+        rend_blink_p    = 1'b0;
+        rend_blink_b    = 1'b1;
+        rend_blink_e    = 1'b0;
+        #1;
+        if (rend_pixels_off !== 16'b1010_0001_0010_0101) begin
+            $display("[FAIL] Test 4c: Terminal reveal hid maze walls: exp=%b got=%b",
+                     16'b1010_0001_0010_0101, rend_pixels_off);
+            errors = errors + 1;
+        end else begin
+            $display("[PASS] Test 4c: Terminal reveal displays unexplored maze walls");
+        end
+        rend_reveal_map = 1'b0;
+
+        // 4d. Player takes priority over battery/exit on the same cell
+        rend_explored  = 16'hFFFF;
         rend_bat_mask  = 16'b0000_0010_0000_0000; // bit 9 (same cell as player!)
         rend_blink_p   = 1'b1;
         rend_blink_b   = 1'b0;
         #1;
         if (rend_pixels_off[9] !== 1'b1 || rend_pixels_on[9] !== 1'b1) begin
-            $display("[FAIL] Test 4c: Player priority over battery failed");
+            $display("[FAIL] Test 4d: Player priority over battery failed");
             errors = errors + 1;
         end else if (errors == 0) begin
-            $display("[PASS] Test 4b/4c: Priority order & PATH_EXPLORED_ON (0 & 1) verified");
+            $display("[PASS] Test 4b/4d: Priority order & PATH_EXPLORED_ON (0 & 1) verified");
         end
 
         if (errors == 0) begin

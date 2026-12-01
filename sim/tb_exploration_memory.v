@@ -106,6 +106,7 @@ module tb_exploration_memory;
         .player_x      (px),
         .player_y      (py),
         .preview_mode  (1'b0),
+        .reveal_map    (1'b0),
         .blink_player  (1'b1),
         .blink_battery (1'b1),
         .blink_exit    (1'b1),

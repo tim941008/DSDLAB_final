@@ -189,6 +189,7 @@ module top_phase4_maze_test #(
         .player_x      (player_x),
         .player_y      (player_y),
         .preview_mode  (1'b0),
+        .reveal_map    (1'b0),
         .blink_player  (blink_player),
         .blink_battery (blink_battery),
         .blink_exit    (blink_exit),

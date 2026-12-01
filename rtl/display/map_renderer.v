@@ -11,11 +11,11 @@
 //     - All walls, paths, and exit             : strictly OFF (1'b0)
 //
 //   Normal mode (`preview_mode == 0`) per-cell display priority (highest to lowest):
-//     1. Unexplored (explored_row[bit] == 0) : 1'b0 (OFF)
+//     1. Unexplored (unless reveal_map)       : 1'b0 (OFF)
 //     2. Player cell                         : blink_player
 //     3. Battery cell (bat_row_mask[bit])    : blink_battery
 //     4. Exit cell (exit_row_mask[bit])      : blink_exit
-//     5. Explored terrain                    : is_wall ? 1'b1 : PATH_EXPLORED_ON
+//     5. Terrain                             : is_wall ? 1'b1 : PATH_EXPLORED_ON
 //
 //   PATH_EXPLORED_ON defaults to 1'b0 (Plan B Maze Outline mode: explored
 //   walls ON, explored paths OFF, unexplored strictly OFF).
@@ -32,6 +32,7 @@ module map_renderer #(
     input  wire [3:0]  player_x,
     input  wire [3:0]  player_y,
     input  wire        preview_mode,
+    input  wire        reveal_map,
     input  wire        blink_player,
     input  wire        blink_battery,
     input  wire        blink_exit,
@@ -56,8 +57,8 @@ module map_renderer #(
                     // Walls, paths, and exit stay OFF (no maze spoiler)
                     row_pixels[bit_idx] = 1'b0;
                 end
-            end else if (!explored_row[bit_idx]) begin
-                // Priority 1: Unexplored area is strictly OFF
+            end else if (!reveal_map && !explored_row[bit_idx]) begin
+                // Unexplored area stays hidden except after a terminal state
                 row_pixels[bit_idx] = 1'b0;
             end else if (scan_row == player_y && x[3:0] == player_x) begin
                 // Priority 2: Player

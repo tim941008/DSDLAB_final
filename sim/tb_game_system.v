@@ -60,6 +60,7 @@ module tb_game_system;
     wire       explore_en;
     wire       item_en;
     wire       energy_en;
+    wire       reveal_map;
     wire       display_en;
 
     wire        maze_clear_all;
@@ -131,6 +132,7 @@ module tb_game_system;
         .explore_en    (explore_en),
         .item_en       (item_en),
         .energy_en     (energy_en),
+        .reveal_map    (reveal_map),
         .display_en    (display_en)
     );
 
@@ -266,6 +268,7 @@ module tb_game_system;
         .player_x      (player_x),
         .player_y      (player_y),
         .preview_mode  (preview_mode),
+        .reveal_map    (reveal_map),
         .blink_player  (tb_blink_p),
         .blink_battery (tb_blink_b),
         .blink_exit    (tb_blink_e),
@@ -308,6 +311,7 @@ module tb_game_system;
     wire        p_exp_en;
     wire        p_item_en;
     wire        p_en_en;
+    wire        p_reveal_map;
     wire        p_disp_en;
     wire [3:0]  p_x, p_y, p_cx, p_cy, p_nx, p_ny;
     wire        p_oob, p_wall, p_step;
@@ -323,7 +327,7 @@ module tb_game_system;
         .game_state(p_state), .gen_start(p_gen_start), .game_init(p_init),
         .preview_mode(p_prev), .is_playing(p_is_play),
         .move_allow(p_allow), .explore_en(p_exp_en), .item_en(p_item_en),
-        .energy_en(p_en_en), .display_en(p_disp_en)
+        .energy_en(p_en_en), .reveal_map(p_reveal_map), .display_en(p_disp_en)
     );
     map_manager u_prio_map (
         .clk(clk), .rst(rst), .clear_all(1'b0),
@@ -838,16 +842,21 @@ module tb_game_system;
             do_step(i[0] ? rev_dir : open_dir);
         end
         @(posedge clk); #1;
-        if (game_state !== GAME_OVER || energy !== 7'd0 || move_allow !== 1'b0) begin
-            $display("[FAIL] Expected GAME_OVER, state=%0d energy=%0d", game_state, energy);
+        if (game_state !== GAME_OVER || energy !== 7'd0 || move_allow !== 1'b0 ||
+            reveal_map !== 1'b1) begin
+            $display("[FAIL] Expected GAME_OVER with full map, state=%0d energy=%0d reveal=%b",
+                     game_state, energy, reveal_map);
             errors = errors + 1;
+        end else begin
+            $display("[PASS] GAME_OVER reveals the complete maze");
         end
         wait_lcd_refresh();
         check_lcd("OUT OF ENERGY!  ", "GAME OVER       ", "GAME_OVER");
 
         pulse_restart();
         wait_lcd_refresh();
-        if (game_state !== TITLE || energy !== 7'd60 || battery_collected !== 3'b000) begin
+        if (game_state !== TITLE || energy !== 7'd60 || battery_collected !== 3'b000 ||
+            reveal_map !== 1'b0 || display_en !== 1'b0) begin
             $display("[FAIL] RESTART from GAME_OVER failed");
             errors = errors + 1;
         end
@@ -872,17 +881,19 @@ module tb_game_system;
         walk_to_target(bat1_x, bat1_y);
         walk_to_target(4'd13, 4'd13);
         @(posedge clk); #1;
-        if (game_state !== VICTORY || at_exit !== 1'b1 || move_allow !== 1'b0) begin
+        if (game_state !== VICTORY || at_exit !== 1'b1 || move_allow !== 1'b0 ||
+            reveal_map !== 1'b1) begin
             $display("[FAIL] Expected VICTORY, state=%0d at_exit=%b pos=(%0d,%0d) E=%0d",
                      game_state, at_exit, player_x, player_y, energy);
             errors = errors + 1;
         end
         wait_lcd_refresh();
         check_lcd("LEVEL CLEAR!    ", "THE LIGHT LIVES ", "VICTORY");
+        $display("[PASS] VICTORY reveals the complete maze");
 
         pulse_restart();
         @(posedge clk); #1;
-        if (game_state !== TITLE) begin
+        if (game_state !== TITLE || reveal_map !== 1'b0 || display_en !== 1'b0) begin
             $display("[FAIL] RESTART from VICTORY failed");
             errors = errors + 1;
         end else begin
@@ -900,7 +911,8 @@ module tb_game_system;
         // Step DOWN from (13,12) onto Exit (13,13) with INIT_ENERGY=1
         @(negedge clk); p_move  = 1'b1; @(posedge clk); @(negedge clk); p_move  = 1'b0;
         @(posedge clk); #1;
-        if (p_state === VICTORY && p_exit === 1'b1 && p_energy === 7'd0) begin
+        if (p_state === VICTORY && p_exit === 1'b1 && p_energy === 7'd0 &&
+            p_reveal_map === 1'b1) begin
             $display("[PASS] Last-1-Energy onto Exit (13,13) -> VICTORY (priority over GAME_OVER)");
         end else begin
             $display("[FAIL] Priority check: state=%0d exit=%b energy=%0d pos=(%0d,%0d)",

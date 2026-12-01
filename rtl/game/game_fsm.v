@@ -21,6 +21,7 @@
 //     - PLAYING -> PAUSE           : cmd_pause
 //     - PAUSE -> PLAYING           : cmd_pause || cmd_start
 //     - GAME_OVER/VICTORY -> TITLE : cmd_restart (asserts 1-cycle game_init)
+//     - GAME_OVER/VICTORY          : reveal the complete maze until restart
 // Standard: Verilog-2001
 // =============================================================================
 module game_fsm #(
@@ -44,6 +45,7 @@ module game_fsm #(
     output wire       explore_en,
     output wire       item_en,
     output wire       energy_en,
+    output wire       reveal_map,
     output wire       display_en
 );
 
@@ -143,6 +145,7 @@ module game_fsm #(
     assign explore_en   = is_playing;
     assign item_en      = is_playing;
     assign energy_en    = is_playing;
+    assign reveal_map   = (game_state == GAME_OVER) || (game_state == VICTORY);
     assign display_en   = (game_state != TITLE) && (game_state != GENERATING);
 
 endmodule
