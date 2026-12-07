@@ -520,11 +520,9 @@ module lcd_controller #(
                     end
 
                     S_RST_CLEAR: begin
-                        lcd_rst <= 1'b0;
-                        lcd_rs  <= 1'b0;
-                        lcd_db  <= CMD_HIDE_CURSOR;
-                        lcd_en  <= 1'b1; // Setup hide-cursor command
-                        lcd_fsm <= S_CMD_LOW;
+                        lcd_rst  <= 1'b0;
+                        char_idx <= 5'd0;
+                        lcd_fsm  <= S_CHAR_HIGH;
                     end
 
                     S_CMD_LOW: begin
